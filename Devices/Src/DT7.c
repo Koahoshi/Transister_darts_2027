@@ -35,19 +35,19 @@ void DT7_Handle(void)
 		RC_CtrlData.rc.ch3 -= 1024;
 
 		/* prevent remote control zero deviation */
-		if (RC_CtrlData.rc.ch0 <= 5 && RC_CtrlData.rc.ch0 >= -5)
+		if (RC_CtrlData.rc.ch0 <= 10 && RC_CtrlData.rc.ch0 >= -10)
 		{
 			RC_CtrlData.rc.ch0 = 0;
 		}
-		if (RC_CtrlData.rc.ch1 <= 5 && RC_CtrlData.rc.ch1 >= -5)
+		if (RC_CtrlData.rc.ch1 <= 10 && RC_CtrlData.rc.ch1 >= -10)
 		{
 			RC_CtrlData.rc.ch1 = 0;
 		}
-		if (RC_CtrlData.rc.ch2 <= 5 && RC_CtrlData.rc.ch2 >= -5)
+		if (RC_CtrlData.rc.ch2 <= 10 && RC_CtrlData.rc.ch2 >= -10)
 		{
 			RC_CtrlData.rc.ch2 = 0;
 		}
-		if (RC_CtrlData.rc.ch3 <= 5 && RC_CtrlData.rc.ch3 >= -5)
+		if (RC_CtrlData.rc.ch3 <= 10 && RC_CtrlData.rc.ch3 >= -10)
 		{
 			RC_CtrlData.rc.ch3 = 0;
 		}
