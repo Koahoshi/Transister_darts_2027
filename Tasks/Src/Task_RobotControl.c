@@ -40,22 +40,22 @@ void Robot_Control(void const *argument)
         // delay_ms(1000); // 延时1秒
 
 
-        // static uint32_t last_reload = 0;
+        static uint32_t last_reload = 0;
 
-        //  /****************整合电流数据***************/
-        //  uint8_t data1[8], data2[8];
-        //  if ((xTaskGetTickCount() - last_reload) >= pdMS_TO_TICKS(2000))
-        //  {
-        //      last_reload = xTaskGetTickCount();
-        //      G6220_Save_Pos_Zero();
-        //  }
-        // Reload(); // 换弹测试
-        // G6220_setParameter(G6220s_Row.outPosition, G6220s_Row.outSpeed, G6220s_Row.outKp, G6220s_Row.outKd, G6220s_Row.outTorque, data2);
+         /****************整合电流数据***************/
+         uint8_t data1[8], data2[8];
+         if ((xTaskGetTickCount() - last_reload) >= pdMS_TO_TICKS(2000))
+         {
+             last_reload = xTaskGetTickCount();
+             G6220_Save_Pos_Zero();
+         }
+        Reload(); // 换弹测试
+        G6220_setParameter(G6220s_Row.outPosition, G6220s_Row.outSpeed, G6220s_Row.outKp, G6220s_Row.outKd, G6220s_Row.outTorque, data2);
 
-        // /****************发送电流数据***************/
+        /****************发送电流数据***************/
 
-        // CAN_SendData(CAN_SendHandle, &hcan1, CAN_ID_STD, G6220_SENDID_MIT, data2);
-        // /****************发送电流数据 end***************/
+        CAN_SendData(CAN_SendHandle, &hcan1, CAN_ID_STD, G6220_SENDID_MIT, data2);
+        /****************发送电流数据 end***************/
         vTaskDelayUntil(&xLastWakeTime, TimeIncrement);
     }
 }

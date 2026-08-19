@@ -2,8 +2,8 @@
 
 /* 换弹测试参数 (后续接真实换弹状态机时替换) */
 #define RELOAD_STEP_DEG   1.07f    /* 每次转动弧度 */
-#define RELOAD_KP         1.0f   /* MIT 位置增益 (范围 0~500) */
-#define RELOAD_KD         0.2f     /* MIT 速度阻尼 (范围 0~5) */
+#define RELOAD_KP         1.5f   /* MIT 位置增益 (范围 0~500) */
+#define RELOAD_KD         0.3f     /* MIT 速度阻尼 (范围 0~5) */
 
 /**
  * @brief 换弹机构初始化: 使能 6220 电机
