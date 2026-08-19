@@ -1,27 +1,46 @@
 #include "Shoot.h"
 
 /* 发射舵机 (TIM1 CH4) 参数 */
+#define SHOOT_SERVO_FIRE_ANGLE  90    /* 发射角度 (扳机按下) */
+#define SHOOT_HOLD_MS           2000  /* 发射后保持时间 (非阻塞) */
 
-#define SHOOT_SERVO_FIRE_ANGLE  90   /* 发射角度 (扳机按下) */
+uint8_t Shoot_State = 1;   /* 1=就绪可发射, 0=换弹中 */
+
 
 /**
- * @brief 发射控制: 检测 VT13 扳机, 按下时控制 TIM1 CH4 舵机旋转
+ * @brief 发射控制 (非阻塞, 需周期调用)
  *
- * @note  本函数需被周期调用 (建议 2ms 控制周期)。扳机状态来自
- *        DJI_VT13_Data.trigger, 由 DJI_VT13_Handle() 解析更新。
- *        按下瞬间舵机转到发射角度, 松开瞬间回到待机角度。
+ * @note  检测 VT13 扳机按下 -> TIM1 CH4 舵机转到发射角度,
+ *        保持 SHOOT_HOLD_MS 后请求换弹, 换弹完成后恢复就绪。
+ *        全程无阻塞延时, 期间可正常执行其它任务。
  */
 void Shoot(void)
 {
-    static uint8_t last_trigger = 0;   /* 上一次扳机状态, 用于边沿检测 */
-
-    uint8_t trigger = DJI_VT13_Data.trigger;
-
-    /* 扳机按下上升沿 -> 舵机转到发射角度 */
-    if (trigger == 1 && last_trigger == 0)
+    switch (shoot_phase)
     {
-        ServoSetAngle(&htim1, TIM_CHANNEL_4, SHOOT_SERVO_FIRE_ANGLE);
-    }
+    case SHOOT_IDLE:
+        if (Shoot_State == 1 && DJI_VT13_Data.trigger == 1)
+        {
+            ServoSetAngle(&htim1, TIM_CHANNEL_4, SHOOT_SERVO_FIRE_ANGLE);
+            shoot_tick  = HAL_GetTick();
+            shoot_phase = SHOOT_HOLD;
+        }
+        break;
 
-    last_trigger = trigger;
+    case SHOOT_HOLD:
+        if ((HAL_GetTick() - shoot_tick) >= SHOOT_HOLD_MS)
+        {
+            Shoot_State = 0;   /* 请求换弹 */
+            shoot_phase = SHOOT_RELOADING;
+        }
+        break;
+
+    case SHOOT_RELOADING:
+        Reload();                 /* 非阻塞步进换弹 */
+        if (Shoot_State == 1)     /* 换弹完成, 恢复就绪 */
+        {
+            shoot_phase = SHOOT_IDLE;
+        }
+        break;
+    }
 }

@@ -99,6 +99,7 @@ int main(void)
   MX_CAN2_Init();
   MX_TIM1_Init();
   MX_USART6_UART_Init();
+  MX_USART3_UART_Init();
   /* USER CODE BEGIN 2 */
   HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_1); // 启动TIM1的PWM输出
   HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_2); 

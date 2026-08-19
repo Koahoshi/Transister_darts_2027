@@ -19,7 +19,7 @@ void Robot_Control(void const *argument)
     portTickType xLastWakeTime;                        // 记录任务上次唤醒的时间点，用于精确周期控制。
     const TickType_t TimeIncrement = pdMS_TO_TICKS(2); // 每2毫秒进入数据发送
 
-    G6220_Enable();        // 使能G6220电机
+    Gimbal_Init(); // 初始化换弹机构
     // DJI_VT13_Init();       // 初始化DJI_VT13遥控器
     Aiming_Init();         // 初始化瞄准模块
 
@@ -38,18 +38,13 @@ void Robot_Control(void const *argument)
         // delay_ms(1000); // 延时1秒
         // ServoSetAngle(&htim1, TIM_CHANNEL_1, 90); // 设置通道1的角度为90度
         // delay_ms(1000); // 延时1秒
+        Shoot();
 
-
-        static uint32_t last_reload = 0;
 
          /****************整合电流数据***************/
          uint8_t data1[8], data2[8];
-         if ((xTaskGetTickCount() - last_reload) >= pdMS_TO_TICKS(2000))
-         {
-             last_reload = xTaskGetTickCount();
-             G6220_Save_Pos_Zero();
-         }
-        Reload(); // 换弹测试
+
+
         G6220_setParameter(G6220s_Row.outPosition, G6220s_Row.outSpeed, G6220s_Row.outKp, G6220s_Row.outKd, G6220s_Row.outTorque, data2);
 
         /****************发送电流数据***************/

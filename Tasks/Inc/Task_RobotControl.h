@@ -13,6 +13,7 @@
 #include "BSP_Can.h"
 #include "G6220_Motor.h"
 #include "Reload.h"
+#include "Shoot.h"
 #include "Aiming.h"
 #include "Servo.h"
 #include "tim.h"
