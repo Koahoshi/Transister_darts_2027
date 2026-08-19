@@ -355,6 +355,7 @@ float PID_Advanced_Angle_Calc_Positional(pid_advanced_t *pid_t, float target, fl
     delta_measured = angle_wrap(delta_measured, ecd_range);
     pid_t->d_out = pid_t->Kd * delta_measured;          // [备用] 微分先行（derivative on measurement）
     float delta_err = pid_t->err - pid_t->err_last;
+    delta_err = angle_wrap(delta_err, ecd_range);       // 环绕处理, 避免跨零点微分尖峰
     pid_t->d_out = pid_t->Kd * delta_err;               // [当前生效] 误差微分（derivative on error）
 
     /* === F 项：前馈（当前未启用） === */

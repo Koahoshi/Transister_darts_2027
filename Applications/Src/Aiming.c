@@ -1,5 +1,5 @@
 #include "Aiming.h"
-#include "DJI_VT13.h"
+#include "DT7.h"
 
 /* ================================================================
  * Yaw轴高级PID实例定义 (在 pid.h 中已 extern 声明)
@@ -15,7 +15,7 @@ static One_Kalman_t Yaw_Speed_Kalman;
  * Yaw 串级双环控制参数
  * ================================================================ */
 #define AIM_YAW_TARGET_ECD      0.0f   /* 上电后要转到的指定编码值(0~8191) */
-#define AIM_YAW_WHEEL_SCALE     0.1f      /* 拨轮->目标角度每周期增益(越小越慢) */
+#define AIM_YAW_WHEEL_SCALE     0.5f      /* 拨轮->目标角度每周期增益(越小越慢) */
 
 /* --- 外环: 位置环 (角度 -> 目标速度) --- */
 #define AIM_YAW_POS_KP          0.6f
@@ -58,14 +58,18 @@ void Aiming_Init(void)
 
 void Aiming_Yaw(void)
 {
-    // 目标角度: 上电初值为 AIM_YAW_TARGET_ECD, 之后由遥控器拨轮增量累加
-    static float yaw_target_ecd = AIM_YAW_TARGET_ECD;
-    yaw_target_ecd += (float)RemoteData.rotation_velocity * AIM_YAW_WHEEL_SCALE;
-    yaw_target_ecd = fmodf(yaw_target_ecd, (float)M6020_mAngle);
-    if (yaw_target_ecd < 0.0f)
-        yaw_target_ecd += (float)M6020_mAngle;
+    // 目标角度: 上电初值为 AIM_YAW_TARGET_ECD, 之后由 DT7 ch1 增量累加
+    static float yaw_target = AIM_YAW_TARGET_ECD;
+    yaw_target += (float)RC_CtrlData.rc.ch1 * AIM_YAW_WHEEL_SCALE;
+    yaw_target = fmodf(yaw_target, M6020_mAngle);
+    if (yaw_target < 0.0f){
+        yaw_target += M6020_mAngle;
+    }
+    if (yaw_target > 8191){
+        yaw_target -= M6020_mAngle;
+    }
 
-    M6020s_Yaw.targetAngle = (int32_t)yaw_target_ecd;
+    M6020s_Yaw.targetAngle = (int32_t)yaw_target;
 
     // === 外环(位置环): 角度误差 -> 目标速度 ===
     float yawTargetSpeed = PID_Advanced_Angle_Calc_Positional(&M6020s_YawOPID,

@@ -5,7 +5,7 @@
 /* 换弹测试参数 (后续接真实换弹状态机时替换) */
 #define RELOAD_SERVO_IDLE_ANGLE  0     /* 待机角度 */
 #define SERVO_RELOAD_ANGLE       90    /* 换弹舵机角度 */
-#define RELOAD_SERVO_WAIT_MS     1000  /* 换弹舵机停留时间 (非阻塞) */
+#define RELOAD_SERVO_WAIT_MS     3000  /* 换弹舵机停留时间 (非阻塞) */
 #define RELOAD_STEP_DEG   1.07f    /* MIT 位置目标 (弧度) */
 #define RELOAD_KP         1.5f     /* MIT 位置增益 (范围 0~500) */
 #define RELOAD_KD         0.3f     /* MIT 速度阻尼 (范围 0~5) */
