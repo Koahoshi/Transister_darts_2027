@@ -22,6 +22,9 @@ void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size)
         DJI_VT13_RX_Finish = 1; // 已接受完一包数据
 
 		}
+    if(huart->Instance == USART3){
+        DT7_RX_Finish = 1;
+    }
 
 }
 

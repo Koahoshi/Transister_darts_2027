@@ -17,7 +17,7 @@
 void Gimbal_Init(void);
 void Reload(void);
 void G6220_Set_Rate(void);
-static uint32_t ReloadServoChannel(uint16_t order);
+
 
 typedef enum
 {
@@ -25,8 +25,7 @@ typedef enum
     RELOAD_WAIT,      /* 舵机推出后等待 */
 } ReloadPhase_t;
 
-static ReloadPhase_t reload_phase = RELOAD_IDLE;
-static uint32_t      reload_tick  = 0;
+
 
 
 #endif // __RELOAD_H

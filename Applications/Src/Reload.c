@@ -12,7 +12,9 @@
 
 
 uint16_t Servo_order = 1;
-
+static ReloadPhase_t reload_phase = RELOAD_IDLE;
+static uint32_t      reload_tick  = 0;
+static uint32_t ReloadServoChannel(uint16_t order);
 /**
  * @brief 换弹机构初始化: 使能 6220 电机, 舵机回待机角
  */

@@ -6,6 +6,7 @@
 #include "Servo.h"
 #include "tim.h"
 #include "Reload.h"
+#include "DT7.h"
 
 typedef enum
 {
@@ -13,9 +14,6 @@ typedef enum
     SHOOT_HOLD,       /* 发射后保持 */
     SHOOT_RELOADING,  /* 换弹中 */
 } ShootPhase_t;
-
-static ShootPhase_t shoot_phase = SHOOT_IDLE;
-static uint32_t     shoot_tick  = 0;
 
 
 extern uint8_t Shoot_State;   /* 1=就绪可发射, 0=换弹中 */

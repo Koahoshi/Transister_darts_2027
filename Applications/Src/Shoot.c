@@ -5,7 +5,8 @@
 #define SHOOT_HOLD_MS           2000  /* 发射后保持时间 (非阻塞) */
 
 uint8_t Shoot_State = 1;   /* 1=就绪可发射, 0=换弹中 */
-
+static ShootPhase_t shoot_phase = SHOOT_IDLE;
+static uint32_t     shoot_tick  = 0;
 
 /**
  * @brief 发射控制 (非阻塞, 需周期调用)
@@ -19,7 +20,7 @@ void Shoot(void)
     switch (shoot_phase)
     {
     case SHOOT_IDLE:
-        if (Shoot_State == 1 && DJI_VT13_Data.trigger == 1)
+        if (Shoot_State == 1 && RC_CtrlData.rc.s1 == RC_SW_UP)
         {
             ServoSetAngle(&htim1, TIM_CHANNEL_4, SHOOT_SERVO_FIRE_ANGLE);
             shoot_tick  = HAL_GetTick();
