@@ -28,13 +28,14 @@ static One_Kalman_t Pitch_Speed_Kalman;
      /* 拨轮->目标角度每周期增益(越小越慢) */
 #define AIM_YAW_MAX_TARGET_INC  80.0f     /* 目标角每周期增量限幅(刻度, ≈300RPM, 防止目标超出电机最大转速) */
 
-/* --- 外环: 位置环 (角度 -> 目标速度) --- */
-#define AIM_YAW_POS_KP          0.6f
+/* --- 外环: 位置环 (多圈角度 -> 目标速度) --- */
+#define AIM_YAW_POS_KP          3.0f
 #define AIM_YAW_POS_KI          0.0f
-#define AIM_YAW_POS_KD          1.0f
-#define AIM_YAW_POS_KF          0.1f   /* 注: 角度位置式PID当前未启用前馈 */
-#define AIM_YAW_POS_MAXOUT      1000.0f   /* 外环输出限幅 = 目标速度上限(RPM) */
-#define AIM_YAW_POS_INTLIMIT    300.0f    /* 外环积分限幅(RPM) */
+#define AIM_YAW_POS_KD          2.0f
+#define AIM_YAW_POS_KF          0.0f   /* 多圈阶跃目标时禁用前馈, 避免大目标跳变尖峰 */
+#define AIM_YAW_POS_MAXOUT      1000.0f   /* 外环输出硬限幅 = 目标速度上限(RPM) */
+#define AIM_YAW_POS_INTLIMIT    800.0f    /* 外环积分限幅(RPM) */
+#define AIM_YAW_SPD_LIMIT       800.0f    /* 期望最大转速限幅(RPM), 显式夹目标速度 */
 
 /* --- 内环: 速度环 (速度 -> 电流) --- */
 #define AIM_YAW_SPD_KP          10.0f
@@ -49,7 +50,7 @@ static One_Kalman_t Pitch_Speed_Kalman;
 #define AIM_YAW_SPD_KALMAN_R    50.0f
 
 /* ================================================================
- * Pitch 串级双环控制参数 (M2006拨弹电机, DT7 ch3)
+ * Pitch 串级双环控制参数 (M2006电机, DT7 ch3)
  * ================================================================ */
 #define AIM_PITCH_TARGET_ECD      0.0f   /* 上电后要转到的指定编码值(0~8191) */
 #define AIM_PITCH_WHEEL_SCALE     0.05f  /* 摇杆->目标角度每周期增益(越小越慢) */
@@ -112,28 +113,36 @@ void Aiming_Init(void)
 
 void Aiming_Yaw(void)
 {
-    // 目标角度: 上电初值为 AIM_YAW_TARGET_ECD, 之后由 DT7 ch1 增量累加
-    static float yaw_target = AIM_YAW_TARGET_ECD;
+    // 多圈目标角: 首周期锁定当前 totalAngle 避免上电跳变, 之后由 DT7 ch1 增量累加(不再环绕)
+    static float yaw_target = 0.0f;
+    static uint8_t yaw_target_inited = 0;
 
-    // 每周期目标角增量, 并限幅到电机最大转速以内//
+    if (!yaw_target_inited)
+    {
+        yaw_target = M6020s_Yaw.totalAngle;   // 上电锁定当前位置
+        yaw_target_inited = 1;
+    }
+
+    // 每周期目标角增量, 并限幅到电机最大转速以内
     float yaw_inc = (float)RC_CtrlData.rc.ch1 * AIM_YAW_WHEEL_SCALE;
     if (yaw_inc >  AIM_YAW_MAX_TARGET_INC) yaw_inc =  AIM_YAW_MAX_TARGET_INC;
     if (yaw_inc < -AIM_YAW_MAX_TARGET_INC) yaw_inc = -AIM_YAW_MAX_TARGET_INC;
     yaw_target += yaw_inc;
 
-    // 环绕到 [0, 8192): 编码器全量程 0~8191 共 8192 个刻度
-    yaw_target = fmodf(yaw_target, M6020_mAngle + 1.0f);
-    if (yaw_target < 0.0f) {
-        yaw_target += M6020_mAngle + 1.0f;
-    }
+    // 若要"给定较大编码值"的多圈任务, 在此直接覆盖目标角即可, 例如:
+    //yaw_target = 94576.0f;   /* 3 圈 = 3 * 8192 */
 
     M6020s_Yaw.targetAngle = (int32_t)yaw_target;
 
-    // === 外环(位置环): 角度误差 -> 目标速度 ===
-    float yawTargetSpeed = PID_Advanced_Angle_Calc_Positional(&M6020s_YawOPID,
-                                                              (float)M6020s_Yaw.targetAngle,
-                                                              (float)M6020s_Yaw.realAngle,
-                                                              M6020_mAngle);
+    // === 外环(线性位置环): totalAngle 误差 -> 目标速度, 不做角度环绕(支持多圈) ===
+    float yawTargetSpeed = PID_Advanced_Calc(&M6020s_YawOPID,
+                                             (float)M6020s_Yaw.targetAngle,
+                                             M6020s_Yaw.totalAngle);
+
+    // 显式速度限幅(防止位置增益过大导致疯转)
+    if (yawTargetSpeed >  AIM_YAW_SPD_LIMIT) yawTargetSpeed =  AIM_YAW_SPD_LIMIT;
+    if (yawTargetSpeed < -AIM_YAW_SPD_LIMIT) yawTargetSpeed = -AIM_YAW_SPD_LIMIT;
+
     M6020s_Yaw.targetSpeed = (int32_t)yawTargetSpeed; // 记录目标速度(调试观察, 控制走浮点值)
 
     // === 内环(速度环): 速度误差 -> 电流, 速度反馈先过一阶卡尔曼 ===
