@@ -12,6 +12,15 @@ pid_advanced_t M6020s_Yaw_SpeedPID;  // (备用)
 static One_Kalman_t Yaw_Speed_Kalman;
 
 /* ================================================================
+ * Pitch轴高级PID实例定义 (M2006拨弹电机)
+ * ================================================================ */
+pid_advanced_t M2006s_PitchOPID;       // Pitch 位置环(外环): 角度 -> 目标速度
+pid_advanced_t M2006s_PitchIPID;       // Pitch 速度环(内环): 速度 -> 电流
+
+/* Pitch 速度反馈一阶卡尔曼滤波器 */
+static One_Kalman_t Pitch_Speed_Kalman;
+
+/* ================================================================
  * Yaw 串级双环控制参数
  * ================================================================ */
 #define AIM_YAW_TARGET_ECD      0.0f   /* 上电后要转到的指定编码值(0~8191) */
@@ -39,9 +48,39 @@ static One_Kalman_t Yaw_Speed_Kalman;
 #define AIM_YAW_SPD_KALMAN_Q    1.0f
 #define AIM_YAW_SPD_KALMAN_R    50.0f
 
+/* ================================================================
+ * Pitch 串级双环控制参数 (M2006拨弹电机, DT7 ch3)
+ * ================================================================ */
+#define AIM_PITCH_TARGET_ECD      0.0f   /* 上电后要转到的指定编码值(0~8191) */
+#define AIM_PITCH_WHEEL_SCALE     0.05f  /* 摇杆->目标角度每周期增益(越小越慢) */
+#define AIM_PITCH_MAX_TARGET_INC  80.0f  /* 目标角每周期增量限幅(刻度) */
+#define AIM_PITCH_ECD_MAX         8191.0f /* M2006 编码器量程 0~8191 */
+#define M2006_SENDID              0x1FF   /* M2006(ESC ID=7) 控制帧, 第3槽位 iq3 */
+
+/* --- 外环: 位置环 (角度 -> 目标速度) --- */
+#define AIM_PITCH_POS_KP          0.6f
+#define AIM_PITCH_POS_KI          0.0f
+#define AIM_PITCH_POS_KD          1.0f
+#define AIM_PITCH_POS_KF          0.1f
+#define AIM_PITCH_POS_MAXOUT      1000.0f   /* 外环输出限幅 = 目标速度上限(RPM) */
+#define AIM_PITCH_POS_INTLIMIT    300.0f    /* 外环积分限幅(RPM) */
+
+/* --- 内环: 速度环 (速度 -> 电流) --- */
+#define AIM_PITCH_SPD_KP          10.0f
+#define AIM_PITCH_SPD_KI          0.02f
+#define AIM_PITCH_SPD_KD          0.1f
+#define AIM_PITCH_SPD_KF          0.2f
+#define AIM_PITCH_SPD_MAXOUT      ((float)M2006_MaxOutput)  /* 内环输出限幅 = 电流上限 */
+#define AIM_PITCH_SPD_INTLIMIT    5000.0f
+
+/* --- 速度反馈一阶卡尔曼滤波 (Q/R) --- */
+#define AIM_PITCH_SPD_KALMAN_Q    1.0f
+#define AIM_PITCH_SPD_KALMAN_R    50.0f
+
 void Aiming_Init(void)
 {
     M6020_Fun.M6020_Reset(&M6020s_Yaw); // 复位Yaw电机
+    M2006_Init();                        // 初始化Pitch(M2006)电机
 
     // 外环(位置环): 角度 -> 目标速度
     PID_Advanced_Init(&M6020s_YawOPID,
@@ -55,7 +94,20 @@ void Aiming_Init(void)
 
     // 速度反馈一阶卡尔曼滤波器
     One_Kalman_Create(&Yaw_Speed_Kalman, AIM_YAW_SPD_KALMAN_Q, AIM_YAW_SPD_KALMAN_R);
-    
+
+    // Pitch 外环(位置环): 角度 -> 目标速度
+    PID_Advanced_Init(&M2006s_PitchOPID,
+                      AIM_PITCH_POS_KP, AIM_PITCH_POS_KD, AIM_PITCH_POS_KI, AIM_PITCH_POS_KF,
+                      AIM_PITCH_POS_MAXOUT, AIM_PITCH_POS_INTLIMIT);
+
+    // Pitch 内环(速度环): 速度 -> 电流
+    PID_Advanced_Init(&M2006s_PitchIPID,
+                      AIM_PITCH_SPD_KP, AIM_PITCH_SPD_KD, AIM_PITCH_SPD_KI, AIM_PITCH_SPD_KF,
+                      AIM_PITCH_SPD_MAXOUT, AIM_PITCH_SPD_INTLIMIT);
+
+    // Pitch 速度反馈一阶卡尔曼滤波器
+    One_Kalman_Create(&Pitch_Speed_Kalman, AIM_PITCH_SPD_KALMAN_Q, AIM_PITCH_SPD_KALMAN_R);
+
 }
 
 void Aiming_Yaw(void)
@@ -93,4 +145,41 @@ void Aiming_Yaw(void)
     // 打包电流并发送 (Yaw电机ID=1 -> uq1)
     M6020_Fun.M6020_setVoltage(M6020s_Yaw.outCurrent, 0, 0, 0, CAN1_0x1ff_Tx_Data);
     CAN_SendData(CAN_SendHandle, &hcan1, CAN_ID_STD, M6020_SENDID, CAN1_0x1ff_Tx_Data);
+}
+
+void Aiming_Pitch(void)
+{
+    // 目标角度: 上电初值为 AIM_PITCH_TARGET_ECD, 之后由 DT7 ch3 增量累加
+    static float pitch_target = AIM_PITCH_TARGET_ECD;
+
+    // 每周期目标角增量, 并限幅到电机最大转速以内
+    float pitch_inc = (float)RC_CtrlData.rc.ch3 * AIM_PITCH_WHEEL_SCALE;
+    if (pitch_inc >  AIM_PITCH_MAX_TARGET_INC) pitch_inc =  AIM_PITCH_MAX_TARGET_INC;
+    if (pitch_inc < -AIM_PITCH_MAX_TARGET_INC) pitch_inc = -AIM_PITCH_MAX_TARGET_INC;
+    pitch_target += pitch_inc;
+
+    // 环绕到 [0, 8192): 编码器全量程 0~8191 共 8192 个刻度
+    pitch_target = fmodf(pitch_target, AIM_PITCH_ECD_MAX + 1.0f);
+    if (pitch_target < 0.0f) {
+        pitch_target += AIM_PITCH_ECD_MAX + 1.0f;
+    }
+
+    M2006_Array[Dial_Motor].targetAngle = (int32_t)pitch_target;
+
+    // === 外环(位置环): 角度误差 -> 目标速度 ===
+    float pitchTargetSpeed = PID_Advanced_Angle_Calc_Positional(&M2006s_PitchOPID,
+                                                                (float)M2006_Array[Dial_Motor].targetAngle,
+                                                                (float)M2006_Array[Dial_Motor].realAngle,
+                                                                AIM_PITCH_ECD_MAX);
+    M2006_Array[Dial_Motor].targetSpeed = (int16_t)pitchTargetSpeed; // 记录目标速度(调试观察)
+
+    // === 内环(速度环): 速度误差 -> 电流, 速度反馈先过一阶卡尔曼 ===
+    float pitchFilteredSpeed = One_Kalman_Filter(&Pitch_Speed_Kalman, (float)M2006_Array[Dial_Motor].realSpeed);
+    float pitchOutCurrent = PID_Advanced_Calc(&M2006s_PitchIPID, pitchTargetSpeed, pitchFilteredSpeed);
+
+    M2006_Array[Dial_Motor].outCurrent = (int16_t)pitchOutCurrent;
+
+    // 打包电流并发送 (Pitch电机ESC ID=7 -> 0x1FF 控制帧第3槽位 iq3)
+    M2006_FUN.M2006_setCurrent(0, 0, M2006_Array[Dial_Motor].outCurrent, 0, CAN2_0x1ff_Tx_Data);
+    CAN_SendData(CAN_SendHandle, &hcan2, CAN_ID_STD, M2006_SENDID, CAN2_0x1ff_Tx_Data);
 }

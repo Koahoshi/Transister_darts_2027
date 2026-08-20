@@ -76,7 +76,7 @@ void M2006_getInfo(Can_Export_Data_t RxMessage)
  */
 void M2006_Init(void)
 {
-    for (int i = 0; i <= 3; i++)
+    for (int i = 0; i < Total_Num; i++)
     {
         M2006_Array[i].outCurrent = 0;
     }
