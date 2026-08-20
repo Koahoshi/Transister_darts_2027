@@ -31,10 +31,10 @@ void Robot_Control(void const *argument)
         // DJI_VT13_Handle(); // 处理DJI_VT13遥控器数据
         DT7_Handle();
         Aiming_Yaw();
-        // ServoSetAngle(&htim1, TIM_CHANNEL_1, 0); // 设置通道1的角度为180度
-        // delay_ms(1000); // 延时1秒
-        // ServoSetAngle(&htim1, TIM_CHANNEL_1, 90); // 设置通道1的角度为90度
-        // delay_ms(1000); // 延时1秒
+        ServoSetAngle(&htim1, TIM_CHANNEL_1, 0); // 设置通道1的角度为0度
+        delay_ms(1000); // 延时1秒
+        ServoSetAngle(&htim1, TIM_CHANNEL_1, 90); // 设置通道1的角度为90度
+        delay_ms(1000); // 延时1秒
         // ServoSetAngle(&htim1, TIM_CHANNEL_1, 180); // 设置通道1的角度为180度
         // delay_ms(1000); // 延时1秒
         // ServoSetAngle(&htim1, TIM_CHANNEL_1, 90); // 设置通道1的角度为90度

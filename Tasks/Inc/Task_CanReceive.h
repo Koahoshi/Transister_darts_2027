@@ -18,6 +18,8 @@
 
 #include "G6220_Motor.h"
 #include "M6020_Motor.h"
+#include "M2006_Motor.h"
+#include "M3508_Motor.h"
 
 
 
