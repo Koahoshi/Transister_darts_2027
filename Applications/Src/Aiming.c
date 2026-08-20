@@ -24,7 +24,7 @@ static One_Kalman_t Pitch_Speed_Kalman;
  * Yaw 串级双环控制参数
  * ================================================================ */
 #define AIM_YAW_TARGET_ECD      0.0f   /* 上电后要转到的指定编码值(0~8191) */
-#define AIM_YAW_WHEEL_SCALE     0.05f
+#define AIM_YAW_WHEEL_SCALE     0.01f
      /* 拨轮->目标角度每周期增益(越小越慢) */
 #define AIM_YAW_MAX_TARGET_INC  80.0f     /* 目标角每周期增量限幅(刻度, ≈300RPM, 防止目标超出电机最大转速) */
 
@@ -53,7 +53,7 @@ static One_Kalman_t Pitch_Speed_Kalman;
  * Pitch 串级双环控制参数 (M2006电机, DT7 ch3)
  * ================================================================ */
 #define AIM_PITCH_TARGET_ECD      0.0f   /* 上电后要转到的指定编码值(0~8191) */
-#define AIM_PITCH_WHEEL_SCALE     0.05f  /* 摇杆->目标角度每周期增益(越小越慢) */
+#define AIM_PITCH_WHEEL_SCALE     0.01f  /* 摇杆->目标角度每周期增益(越小越慢) */
 #define AIM_PITCH_MAX_TARGET_INC  80.0f  /* 目标角每周期增量限幅(刻度) */
 #define AIM_PITCH_ECD_MAX         8191.0f /* M2006 编码器量程 0~8191 */
 #define M2006_SENDID              0x1FF   /* M2006(ESC ID=7) 控制帧, 第3槽位 iq3 */
