@@ -6,21 +6,25 @@
 #define RELOAD_SERVO_IDLE_ANGLE  0     /* 待机角度 */
 #define SERVO_RELOAD_ANGLE       90    /* 换弹舵机角度 */
 #define RELOAD_SERVO_WAIT_MS     3000  /* 换弹舵机停留时间 (非阻塞) */
-#define RELOAD_STEP_DEG   1.07f    /* MIT 位置目标 (弧度) */
+#define RELOAD_STEP_DEG   1.05f    /* MIT 位置目标 (弧度) */
 #define RELOAD_KP         1.5f     /* MIT 位置增益 (范围 0~500) */
 #define RELOAD_KD         0.3f     /* MIT 速度阻尼 (范围 0~5) */
+#define RELOAD_FULL_TURN_RAD  6.283185307f  /* 环绕: 一圈 360° = 2π rad */
 
 
 uint16_t Servo_order = 1;
 static ReloadPhase_t reload_phase = RELOAD_IDLE;
 static uint32_t      reload_tick  = 0;
+static float         reload_target_pos = 0.0f;  /* 累计目标位置 (rad), 相对上电零点 */
 static uint32_t ReloadServoChannel(uint16_t order);
 /**
  * @brief 换弹机构初始化: 使能 6220 电机, 舵机回待机角
  */
 void Gimbal_Init(void)
 {
-    G6220_Enable();   /* 使能成功后电机指示灯由红变绿 */
+    G6220_Enable();          /* 使能成功后电机指示灯由红变绿 */
+    G6220_Save_Pos_Zero();   
+    reload_target_pos = 0.0f;
     G6220_Set_Rate();
     ServoSetAngle(&htim1, TIM_CHANNEL_1, RELOAD_SERVO_IDLE_ANGLE);
     ServoSetAngle(&htim1, TIM_CHANNEL_2, RELOAD_SERVO_IDLE_ANGLE);
@@ -32,7 +36,7 @@ void Gimbal_Init(void)
  */
 void G6220_Set_Rate(void)
 {
-    G6220s_Row.outPosition = RELOAD_STEP_DEG;
+    G6220s_Row.outPosition = reload_target_pos;   /* 初始为 0, 由 Reload_Rotate_Step 累加 */
     G6220s_Row.outSpeed    = 0.0f;
     G6220s_Row.outKp       = RELOAD_KP;
     G6220s_Row.outKd       = RELOAD_KD;
@@ -53,6 +57,17 @@ static uint32_t ReloadServoChannel(uint16_t order)
 
 
 /**
+ * @brief 换弹旋转一步: 目标位置在当前零点基础上累加 60°, 满一圈(360°)环绕
+ * @note  替换原来的"重设零点 + 固定目标"方式
+ */
+static void Reload_Rotate_Step(void)
+{
+    reload_target_pos += RELOAD_STEP_DEG;             /* 目标 +60° */
+
+    G6220s_Row.outPosition = reload_target_pos;
+}
+
+/**
  * @brief 换弹流程 (非阻塞, 需周期调用)
  *
  * @note  Shoot_State==0 时开始换弹: 当前舵机推出 -> 停留
@@ -66,7 +81,7 @@ void Reload(void)
     case RELOAD_IDLE:
         if (Shoot_State == 0)   /* 收到换弹请求 */
         {
-            G6220_Save_Pos_Zero();
+            Reload_Rotate_Step();
             ServoSetAngle(&htim1, ReloadServoChannel(Servo_order), SERVO_RELOAD_ANGLE);
             reload_tick  = HAL_GetTick();
             reload_phase = RELOAD_WAIT;
@@ -82,7 +97,7 @@ void Reload(void)
             {
                 Servo_order = 1;
             }
-            G6220_Save_Pos_Zero();
+            Reload_Rotate_Step();
             Shoot_State = 1;   /* 换弹完成, 恢复就绪 */
             reload_phase = RELOAD_IDLE;
         }

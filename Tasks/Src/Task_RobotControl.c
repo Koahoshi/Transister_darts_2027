@@ -23,7 +23,7 @@ void Robot_Control(void const *argument)
     // DJI_VT13_Init();       // 初始化DJI_VT13遥控器
     Aiming_Init();         // 初始化瞄准模块
 
-    vTaskDelay(pdMS_TO_TICKS(100)); // 等使能+零点写入(flash)完成, 期间不发位置指令, 避免上电冲回掉电前位置
+    vTaskDelay(pdMS_TO_TICKS(500)); // 等使能+零点写入(flash)完成, 期间不发位置指令, 避免上电冲回掉电前位置
     
     xLastWakeTime = xTaskGetTickCount(); // 延时后再对齐周期起点
     for (;;)
