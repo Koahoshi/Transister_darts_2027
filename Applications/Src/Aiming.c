@@ -15,7 +15,8 @@ static One_Kalman_t Yaw_Speed_Kalman;
  * Yaw 串级双环控制参数
  * ================================================================ */
 #define AIM_YAW_TARGET_ECD      0.0f   /* 上电后要转到的指定编码值(0~8191) */
-#define AIM_YAW_WHEEL_SCALE     0.05f      /* 拨轮->目标角度每周期增益(越小越慢) */
+#define AIM_YAW_WHEEL_SCALE     0.05f
+     /* 拨轮->目标角度每周期增益(越小越慢) */
 #define AIM_YAW_MAX_TARGET_INC  80.0f     /* 目标角每周期增量限幅(刻度, ≈300RPM, 防止目标超出电机最大转速) */
 
 /* --- 外环: 位置环 (角度 -> 目标速度) --- */
@@ -59,10 +60,10 @@ void Aiming_Init(void)
 
 void Aiming_Yaw(void)
 {
-    // 目标角度: 上电初值为 AIM_YAW_TARGET_ECD, 之后由 DT7 ch0 增量累加
+    // 目标角度: 上电初值为 AIM_YAW_TARGET_ECD, 之后由 DT7 ch1 增量累加
     static float yaw_target = AIM_YAW_TARGET_ECD;
 
-    // 每周期目标角增量, 并限幅到电机最大转速以内, 防止目标"跑赢"电机后在角度环绕处 P 项反向造成急停
+    // 每周期目标角增量, 并限幅到电机最大转速以内//
     float yaw_inc = (float)RC_CtrlData.rc.ch1 * AIM_YAW_WHEEL_SCALE;
     if (yaw_inc >  AIM_YAW_MAX_TARGET_INC) yaw_inc =  AIM_YAW_MAX_TARGET_INC;
     if (yaw_inc < -AIM_YAW_MAX_TARGET_INC) yaw_inc = -AIM_YAW_MAX_TARGET_INC;
