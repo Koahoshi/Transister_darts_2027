@@ -56,15 +56,16 @@ static One_Kalman_t Pitch_Speed_Kalman;
 #define AIM_PITCH_WHEEL_SCALE     0.01f  /* 摇杆->目标角度每周期增益(越小越慢) */
 #define AIM_PITCH_MAX_TARGET_INC  80.0f  /* 目标角每周期增量限幅(刻度) */
 #define AIM_PITCH_ECD_MAX         8191.0f /* M2006 编码器量程 0~8191 */
-#define M2006_SENDID              0x1FF   /* M2006(ESC ID=7) 控制帧, 第3槽位 iq3 */
+#define M2006_SENDID              0x2FF   /* M2006(ESC ID=7, 5~8号电调控制帧0x2FF), 第3槽位 iq3 */
 
-/* --- 外环: 位置环 (角度 -> 目标速度) --- */
-#define AIM_PITCH_POS_KP          0.6f
+/* --- 外环: 位置环 (多圈角度 -> 目标速度) --- */
+#define AIM_PITCH_POS_KP          3.0f
 #define AIM_PITCH_POS_KI          0.0f
-#define AIM_PITCH_POS_KD          1.0f
-#define AIM_PITCH_POS_KF          0.1f
-#define AIM_PITCH_POS_MAXOUT      1000.0f   /* 外环输出限幅 = 目标速度上限(RPM) */
-#define AIM_PITCH_POS_INTLIMIT    300.0f    /* 外环积分限幅(RPM) */
+#define AIM_PITCH_POS_KD          2.0f
+#define AIM_PITCH_POS_KF          0.0f   /* 多圈阶跃目标时禁用前馈, 避免大目标跳变尖峰 */
+#define AIM_PITCH_POS_MAXOUT      1000.0f   /* 外环输出硬限幅 = 目标速度上限(RPM) */
+#define AIM_PITCH_POS_INTLIMIT    800.0f    /* 外环积分限幅(RPM) */
+#define AIM_PITCH_SPD_LIMIT       800.0f    /* 期望最大转速限幅(RPM), 显式夹目标速度 */
 
 /* --- 内环: 速度环 (速度 -> 电流) --- */
 #define AIM_PITCH_SPD_KP          10.0f
@@ -158,8 +159,15 @@ void Aiming_Yaw(void)
 
 void Aiming_Pitch(void)
 {
-    // 目标角度: 上电初值为 AIM_PITCH_TARGET_ECD, 之后由 DT7 ch3 增量累加
-    static float pitch_target = AIM_PITCH_TARGET_ECD;
+    // 多圈目标角: 首周期锁定当前 totalAngle 避免上电跳变, 之后由 DT7 ch3 增量累加(不再环绕)
+    static float pitch_target = 0.0f;
+    static uint8_t pitch_target_inited = 0;
+
+    if (!pitch_target_inited)
+    {
+        pitch_target = (float)M2006_Array[Dial_Motor].totalAngle;   // 上电锁定当前位置
+        pitch_target_inited = 1;
+    }
 
     // 每周期目标角增量, 并限幅到电机最大转速以内
     float pitch_inc = (float)RC_CtrlData.rc.ch3 * AIM_PITCH_WHEEL_SCALE;
@@ -167,19 +175,20 @@ void Aiming_Pitch(void)
     if (pitch_inc < -AIM_PITCH_MAX_TARGET_INC) pitch_inc = -AIM_PITCH_MAX_TARGET_INC;
     pitch_target += pitch_inc;
 
-    // 环绕到 [0, 8192): 编码器全量程 0~8191 共 8192 个刻度
-    pitch_target = fmodf(pitch_target, AIM_PITCH_ECD_MAX + 1.0f);
-    if (pitch_target < 0.0f) {
-        pitch_target += AIM_PITCH_ECD_MAX + 1.0f;
-    }
+    // 若要"给定较大编码值"的多圈任务, 在此直接覆盖目标角即可, 例如:
+    //pitch_target = 24576.0f;   /* 3 圈 = 3 * 8192 */
 
     M2006_Array[Dial_Motor].targetAngle = (int32_t)pitch_target;
 
-    // === 外环(位置环): 角度误差 -> 目标速度 ===
-    float pitchTargetSpeed = PID_Advanced_Angle_Calc_Positional(&M2006s_PitchOPID,
-                                                                (float)M2006_Array[Dial_Motor].targetAngle,
-                                                                (float)M2006_Array[Dial_Motor].realAngle,
-                                                                AIM_PITCH_ECD_MAX);
+    // === 外环(线性位置环): totalAngle 误差 -> 目标速度, 不做角度环绕(支持多圈) ===
+    float pitchTargetSpeed = PID_Advanced_Calc(&M2006s_PitchOPID,
+                                               (float)M2006_Array[Dial_Motor].targetAngle,
+                                               (float)M2006_Array[Dial_Motor].totalAngle);
+
+    // 显式速度限幅(防止位置增益过大导致疯转)
+    if (pitchTargetSpeed >  AIM_PITCH_SPD_LIMIT) pitchTargetSpeed =  AIM_PITCH_SPD_LIMIT;
+    if (pitchTargetSpeed < -AIM_PITCH_SPD_LIMIT) pitchTargetSpeed = -AIM_PITCH_SPD_LIMIT;
+
     M2006_Array[Dial_Motor].targetSpeed = (int16_t)pitchTargetSpeed; // 记录目标速度(调试观察)
 
     // === 内环(速度环): 速度误差 -> 电流, 速度反馈先过一阶卡尔曼 ===
@@ -188,7 +197,7 @@ void Aiming_Pitch(void)
 
     M2006_Array[Dial_Motor].outCurrent = (int16_t)pitchOutCurrent;
 
-    // 打包电流并发送 (Pitch电机ESC ID=7 -> 0x1FF 控制帧第3槽位 iq3)
-    M2006_FUN.M2006_setCurrent(0, 0, M2006_Array[Dial_Motor].outCurrent, 0, CAN2_0x1ff_Tx_Data);
-    CAN_SendData(CAN_SendHandle, &hcan2, CAN_ID_STD, M2006_SENDID, CAN2_0x1ff_Tx_Data);
+    // 打包电流并发送 (Pitch电机ESC ID=7 -> 0x2FF 控制帧第3槽位 iq3)
+    M2006_FUN.M2006_setCurrent(0, 0, M2006_Array[Dial_Motor].outCurrent, 0, CAN2_0x2ff_Tx_Data);
+    CAN_SendData(CAN_SendHandle, &hcan2, CAN_ID_STD, M2006_SENDID, CAN2_0x2ff_Tx_Data);
 }
