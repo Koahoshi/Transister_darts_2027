@@ -12,7 +12,8 @@ typedef enum
 {
     SHOOT_IDLE = 0,   /* 等待扳机 */
     SHOOT_HOLD,       /* 发射后保持 */
-    SHOOT_RELOADING,  /* 换弹中 */
+    SHOOT_DRAW_BACK,  /* 拉弓 (drawback) */
+    SHOOT_RELOADING,  /* 换弹 + 复位并行 */
 } ShootPhase_t;
 
 

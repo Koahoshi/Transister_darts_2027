@@ -1,6 +1,6 @@
 #include "Reload.h"
 #include "Servo.h"
-#include "Shoot.h"
+#include "Draw.h"
 
 /* 换弹测试参数 (后续接真实换弹状态机时替换) */
 #define RELOAD_SERVO_IDLE_ANGLE  0     /* 待机角度 */
@@ -13,6 +13,7 @@
 
 
 uint16_t Servo_order = 1;
+uint8_t  Reload_Done = 0;
 static ReloadPhase_t reload_phase = RELOAD_IDLE;
 static uint32_t      reload_tick  = 0;
 static float         reload_target_pos = 0.0f;  /* 累计目标位置 (rad), 相对上电零点 */
@@ -70,16 +71,16 @@ static void Reload_Rotate_Step(void)
 /**
  * @brief 换弹流程 (非阻塞, 需周期调用)
  *
- * @note  Shoot_State==0 时开始换弹: 当前舵机推出 -> 停留
+ * @note  拉弓到位 (draw_phase == DRAW_RESET) 时开始换弹: 当前舵机推出 -> 停留
  *        RELOAD_SERVO_WAIT_MS -> 回位 -> 推进换弹序号。
- *        完成后置 Shoot_State=1 表示就绪。
+ *        完成后置 Reload_Done=1, 由 Shoot() 与 Draw_Done 一起判定就绪。
  */
 void Reload(void)
 {
     switch (reload_phase)
     {
     case RELOAD_IDLE:
-        if (Shoot_State == 0)   /* 收到换弹请求 */
+        if (draw_phase == DRAW_RESET && !Reload_Done)   /* 拉弓到位, 开始换弹 */
         {
             Reload_Rotate_Step();
             ServoSetAngle(&htim1, ReloadServoChannel(Servo_order), SERVO_RELOAD_ANGLE);
@@ -98,7 +99,7 @@ void Reload(void)
                 Servo_order = 1;
             }
             Reload_Rotate_Step();
-            Shoot_State = 1;   /* 换弹完成, 恢复就绪 */
+            Reload_Done = 1;   /* 换弹完成 */
             reload_phase = RELOAD_IDLE;
         }
         break;

@@ -11,6 +11,8 @@
 
 #include "Task_RobotControl.h"
 #include "DJI_VT13.h"
+#include "Draw.h"
+#include "M3508_Motor.h"
 
 
 
@@ -22,6 +24,7 @@ void Robot_Control(void const *argument)
     Gimbal_Init(); // 初始化换弹机构
     // DJI_VT13_Init();       // 初始化DJI_VT13遥控器
     Aiming_Init();         // 初始化瞄准模块
+    Draw_Init();           // 初始化拉弓双环PID
 
     vTaskDelay(pdMS_TO_TICKS(500)); // 等使能+零点写入(flash)完成, 期间不发位置指令, 避免上电冲回掉电前位置
     
@@ -48,10 +51,16 @@ void Robot_Control(void const *argument)
 
 
         G6220_setParameter(G6220s_Row.outPosition, G6220s_Row.outSpeed, G6220s_Row.outKp, G6220s_Row.outKd, G6220s_Row.outTorque, data2);
-
+        M3508_Array[Draw_Left].outCurrent  = Draw_CascadeCtrl(&M3508_Array[Draw_Left],  Draw_Left);
+        M3508_Array[Draw_Right].outCurrent = Draw_CascadeCtrl(&M3508_Array[Draw_Right], Draw_Right);
+        M3508_setCurrent(M3508_Array[Draw_Left].outCurrent, M3508_Array[Draw_Right].outCurrent, 0, 0, data1);
         /****************发送电流数据***************/
 
         CAN_SendData(CAN_SendHandle, &hcan1, CAN_ID_STD, G6220_SENDID_MIT, data2);
+
+        /* M3508 拉弓电机电流 (CAN2, 0x200) */
+
+        CAN_SendData(CAN_SendHandle, &hcan2, CAN_ID_STD, M3508_SENDID_Draw, data1);
         /****************发送电流数据 end***************/
         vTaskDelayUntil(&xLastWakeTime, TimeIncrement);
     }

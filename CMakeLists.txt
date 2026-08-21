@@ -51,6 +51,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     Tasks/Src/Task_RobotControl.c
     Devices/Src/G6220_Motor.c
     Applications/Src/Reload.c
+    Applications/Src/Draw.c
     Applications/Src/Aiming.c
     Applications/Src/Shoot.c
     Devices/Src/Servo.c

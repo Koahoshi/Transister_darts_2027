@@ -18,6 +18,8 @@ void Gimbal_Init(void);
 void Reload(void);
 void G6220_Set_Rate(void);
 
+extern uint8_t Reload_Done;   /* 1 = 换弹完成 */
+
 
 typedef enum
 {

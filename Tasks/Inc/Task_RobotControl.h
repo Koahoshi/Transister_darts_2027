@@ -15,6 +15,7 @@
 #include "Reload.h"
 #include "Shoot.h"
 #include "Aiming.h"
+#include "Draw.h"
 #include "Servo.h"
 #include "tim.h"
 #include "BSP_Delay.h"
