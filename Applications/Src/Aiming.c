@@ -17,9 +17,6 @@ static One_Kalman_t Yaw_Speed_Kalman;
 pid_advanced_t M2006s_PitchOPID;       // Pitch 位置环(外环): 角度 -> 目标速度
 pid_advanced_t M2006s_PitchIPID;       // Pitch 速度环(内环): 速度 -> 电流
 
-/* Pitch 速度反馈一阶卡尔曼滤波器 */
-static One_Kalman_t Pitch_Speed_Kalman;
-
 /* ================================================================
  * Yaw 串级双环控制参数
  * ================================================================ */
@@ -59,25 +56,21 @@ static One_Kalman_t Pitch_Speed_Kalman;
 #define M2006_SENDID              0x1FF   /* M2006(ESC ID=7, 5~8号电调控制帧0x2FF), 第3槽位 iq3 */
 
 /* --- 外环: 位置环 (多圈角度 -> 目标速度) --- */
-#define AIM_PITCH_POS_KP          1.0f
+#define AIM_PITCH_POS_KP          0.2f
 #define AIM_PITCH_POS_KI          0.0f
-#define AIM_PITCH_POS_KD          1.0f
+#define AIM_PITCH_POS_KD          0.1f
 #define AIM_PITCH_POS_KF          0.0f   /* 多圈阶跃目标时禁用前馈, 避免大目标跳变尖峰 */
 #define AIM_PITCH_POS_MAXOUT      1000.0f   /* 外环输出硬限幅 = 目标速度上限(RPM) */
 #define AIM_PITCH_POS_INTLIMIT    800.0f    /* 外环积分限幅(RPM) */
 #define AIM_PITCH_SPD_LIMIT       800.0f    /* 期望最大转速限幅(RPM), 显式夹目标速度 */
 
 /* --- 内环: 速度环 (速度 -> 电流) --- */
-#define AIM_PITCH_SPD_KP          8.0f
+#define AIM_PITCH_SPD_KP          10.0f
 #define AIM_PITCH_SPD_KI          0.02f
-#define AIM_PITCH_SPD_KD          0.1f
-#define AIM_PITCH_SPD_KF          0.2f
+#define AIM_PITCH_SPD_KD          0.0f
+#define AIM_PITCH_SPD_KF          0.0f
 #define AIM_PITCH_SPD_MAXOUT      ((float)M2006_MaxOutput)  /* 内环输出限幅 = 电流上限 */
 #define AIM_PITCH_SPD_INTLIMIT    5000.0f
-
-/* --- 速度反馈一阶卡尔曼滤波 (Q/R) --- */
-#define AIM_PITCH_SPD_KALMAN_Q    1.0f
-#define AIM_PITCH_SPD_KALMAN_R    50.0f
 
 void Aiming_Init(void)
 {
@@ -106,9 +99,6 @@ void Aiming_Init(void)
     PID_Advanced_Init(&M2006s_PitchIPID,
                       AIM_PITCH_SPD_KP, AIM_PITCH_SPD_KD, AIM_PITCH_SPD_KI, AIM_PITCH_SPD_KF,
                       AIM_PITCH_SPD_MAXOUT, AIM_PITCH_SPD_INTLIMIT);
-
-    // Pitch 速度反馈一阶卡尔曼滤波器
-    One_Kalman_Create(&Pitch_Speed_Kalman, AIM_PITCH_SPD_KALMAN_Q, AIM_PITCH_SPD_KALMAN_R);
 
 }
 
@@ -176,11 +166,11 @@ void Aiming_Pitch(void)
     pitch_target += pitch_inc;
 
     // 若要"给定较大编码值"的多圈任务, 在此直接覆盖目标角即可, 例如:
-    //pitch_target = 24576.0f;   /* 3 圈 = 3 * 8192 */
+    //pitch_target = 54576.0f;   /* 3 圈 = 3 * 8192 */
 
     M2006_Array[Dial_Motor].targetAngle = (int32_t)pitch_target;
 
-    // === 外环(线性位置环): totalAngle 误差 -> 目标速度, 不做角度环绕(支持多圈) ===
+    //=== 外环(线性位置环): totalAngle 误差 -> 目标速度, 不做角度环绕(支持多圈) ===
     float pitchTargetSpeed = PID_Advanced_Calc(&M2006s_PitchOPID,
                                                (float)M2006_Array[Dial_Motor].targetAngle,
                                                (float)M2006_Array[Dial_Motor].totalAngle);
@@ -191,9 +181,8 @@ void Aiming_Pitch(void)
 
     M2006_Array[Dial_Motor].targetSpeed = (int16_t)pitchTargetSpeed; // 记录目标速度(调试观察)
 
-    // === 内环(速度环): 速度误差 -> 电流, 速度反馈先过一阶卡尔曼 ===
-    float pitchFilteredSpeed = One_Kalman_Filter(&Pitch_Speed_Kalman, (float)M2006_Array[Dial_Motor].realSpeed);
-    float pitchOutCurrent = PID_Advanced_Calc(&M2006s_PitchIPID, pitchTargetSpeed, pitchFilteredSpeed);
+    // === 内环(速度环): 速度误差 -> 电流, 速度反馈直通(无滤波) ===
+    float pitchOutCurrent = PID_Advanced_Calc(&M2006s_PitchIPID, pitchTargetSpeed, (float)M2006_Array[Dial_Motor].realSpeed);
 
     M2006_Array[Dial_Motor].outCurrent = (int16_t)pitchOutCurrent;
 
