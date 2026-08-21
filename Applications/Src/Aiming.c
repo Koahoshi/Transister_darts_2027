@@ -56,19 +56,19 @@ static One_Kalman_t Pitch_Speed_Kalman;
 #define AIM_PITCH_WHEEL_SCALE     0.01f  /* 摇杆->目标角度每周期增益(越小越慢) */
 #define AIM_PITCH_MAX_TARGET_INC  80.0f  /* 目标角每周期增量限幅(刻度) */
 #define AIM_PITCH_ECD_MAX         8191.0f /* M2006 编码器量程 0~8191 */
-#define M2006_SENDID              0x2FF   /* M2006(ESC ID=7, 5~8号电调控制帧0x2FF), 第3槽位 iq3 */
+#define M2006_SENDID              0x1FF   /* M2006(ESC ID=7, 5~8号电调控制帧0x2FF), 第3槽位 iq3 */
 
 /* --- 外环: 位置环 (多圈角度 -> 目标速度) --- */
-#define AIM_PITCH_POS_KP          3.0f
+#define AIM_PITCH_POS_KP          1.0f
 #define AIM_PITCH_POS_KI          0.0f
-#define AIM_PITCH_POS_KD          2.0f
+#define AIM_PITCH_POS_KD          1.0f
 #define AIM_PITCH_POS_KF          0.0f   /* 多圈阶跃目标时禁用前馈, 避免大目标跳变尖峰 */
 #define AIM_PITCH_POS_MAXOUT      1000.0f   /* 外环输出硬限幅 = 目标速度上限(RPM) */
 #define AIM_PITCH_POS_INTLIMIT    800.0f    /* 外环积分限幅(RPM) */
 #define AIM_PITCH_SPD_LIMIT       800.0f    /* 期望最大转速限幅(RPM), 显式夹目标速度 */
 
 /* --- 内环: 速度环 (速度 -> 电流) --- */
-#define AIM_PITCH_SPD_KP          10.0f
+#define AIM_PITCH_SPD_KP          8.0f
 #define AIM_PITCH_SPD_KI          0.02f
 #define AIM_PITCH_SPD_KD          0.1f
 #define AIM_PITCH_SPD_KF          0.2f
@@ -198,6 +198,6 @@ void Aiming_Pitch(void)
     M2006_Array[Dial_Motor].outCurrent = (int16_t)pitchOutCurrent;
 
     // 打包电流并发送 (Pitch电机ESC ID=7 -> 0x2FF 控制帧第3槽位 iq3)
-    M2006_FUN.M2006_setCurrent(0, 0, M2006_Array[Dial_Motor].outCurrent, 0, CAN2_0x2ff_Tx_Data);
-    CAN_SendData(CAN_SendHandle, &hcan2, CAN_ID_STD, M2006_SENDID, CAN2_0x2ff_Tx_Data);
+    M2006_FUN.M2006_setCurrent(0, 0, M2006_Array[Dial_Motor].outCurrent, 0, CAN1_0x2ff_Tx_Data);
+    CAN_SendData(CAN_SendHandle, &hcan1, CAN_ID_STD, M2006_SENDID, CAN1_0x2ff_Tx_Data);
 }

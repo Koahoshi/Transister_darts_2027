@@ -33,6 +33,10 @@ void Can1Receives(void const *argument)
     {
       M6020_Fun.M6020_getInfo(Can_Export_Data);
     }
+    else if (ID == M2006_DIAL_ID) // M2006 反馈帧 (0x207, 暂时挂在CAN1)
+    {
+      M2006_FUN.M2006_getInfo(Can_Export_Data);
+    }
 				
   }
 }
@@ -46,14 +50,10 @@ void Can1Receives(void const *argument)
 void Can2Receives(void const *argument)
 {
   Can_Export_Data_t Can_Export_Data;
-  uint32_t ID;
-  
+
   for (;;)
   {
     xQueueReceive(CAN2_ReceiveHandle, &Can_Export_Data, portMAX_DELAY);
-    ID = Can_Export_Data.CAN_RxHeader.StdId;
-    if (ID == M2006_DIAL_ID) {
-      M2006_FUN.M2006_getInfo(Can_Export_Data);
-    }
+    // CAN2 暂无可处理电机, 仅消费队列防止堆积
   }
 }
