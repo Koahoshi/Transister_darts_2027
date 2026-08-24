@@ -65,6 +65,9 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     Devices/Src/DJI_VT13.c
     BSP/Src/BSP_Usart.c
     Devices/Src/DT7.c
+    Tasks/Src/Task_CommunicateWithPC.c
+    Protocol/Src/Protocol_UpperComputer.c
+    Protocol/Src/CRC.c
 )
 
 # Add include paths
@@ -75,6 +78,7 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/BSP/Inc
     ${CMAKE_CURRENT_SOURCE_DIR}/Applications/Inc
     ${CMAKE_CURRENT_SOURCE_DIR}/Algorithms/Inc
+    ${CMAKE_CURRENT_SOURCE_DIR}/Protocol/Inc
 )
 
 # Add project symbols (macros)

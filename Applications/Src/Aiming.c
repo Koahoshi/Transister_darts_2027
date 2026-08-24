@@ -1,5 +1,6 @@
 #include "Aiming.h"
 #include "DT7.h"
+#include "Protocol_UpperComputer.h"
 
 /* ================================================================
  * Yaw轴高级PID实例定义 (在 pid.h 中已 extern 声明)
@@ -122,7 +123,7 @@ void Aiming_Yaw(void)
 
     // 若要"给定较大编码值"的多圈任务, 在此直接覆盖目标角即可, 例如:
     //yaw_target = 94576.0f;   /* 3 圈 = 3 * 8192 */
-
+    yaw_target = ControlMes.Auto_YawAngle;
     M6020s_Yaw.targetAngle = (int32_t)yaw_target;
 
     // === 外环(线性位置环): totalAngle 误差 -> 目标速度, 不做角度环绕(支持多圈) ===
@@ -167,7 +168,7 @@ void Aiming_Pitch(void)
 
     // 若要"给定较大编码值"的多圈任务, 在此直接覆盖目标角即可, 例如:
     //pitch_target = 54576.0f;   /* 3 圈 = 3 * 8192 */
-
+    pitch_target = ControlMes.Auto_PitchPosition;
     M2006_Array[Dial_Motor].targetAngle = (int32_t)pitch_target;
 
     //=== 外环(线性位置环): totalAngle 误差 -> 目标速度, 不做角度环绕(支持多圈) ===

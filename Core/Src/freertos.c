@@ -31,6 +31,7 @@
 #include "Task_CanReceive.h"
 #include "Task_CanSend.h"
 #include "Task_RobotControl.h"
+#include "Protocol_UpperComputer.h"
 #include "Reload.h"
 /* USER CODE END Includes */
 
@@ -54,12 +55,13 @@
 QueueHandle_t CAN1_ReceiveHandle;              // can1接收队列
 QueueHandle_t CAN2_ReceiveHandle;              // can2接收队列
 QueueHandle_t CAN_SendHandle; 
+QueueHandle_t Communicate_ReceivefromPCHandle; // 从PC接收到的数据队列
 
 osThreadId Task_Can1MsgRecHandle;         // can1消息接收任务句柄
 osThreadId Task_Can2MsgRecHandle;         // can2消息接收任务句柄
 osThreadId Task_CanSendHandle;            // can发送任务句柄
 osThreadId Robot_Control_Handle;          // 机器人控制任务句柄
-
+osThreadId Task_CommunicateFromPC_Handle; // 从PC通信任务句柄
 
 /* USER CODE END Variables */
 osThreadId defaultTaskHandle;
@@ -71,12 +73,13 @@ extern void Can1Receives(void const *argument);
 extern void Can2Receives(void const *argument);
 extern void AllCanSend(void const *argument);
 extern void Robot_Control(void const *argument);
-
+extern void USBCommunicateTask_Receive(void const *argument);
 /* USER CODE END FunctionPrototypes */
 
 void StartDefaultTask(void const * argument);
 void ALL_Init(void const * argument);
 
+extern void MX_USB_DEVICE_Init(void);
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
 
 /* GetIdleTaskMemory prototype (linked to static allocation support) */
@@ -127,6 +130,10 @@ void MX_FREERTOS_Init(void) {
 
   /* definition and creation of CAN_Send */
   CAN_SendHandle = xQueueCreate(16, sizeof(Can_Send_Data_t));
+
+  /* definition and creation of Communicate_PC */
+  Communicate_ReceivefromPCHandle = xQueueCreate(16, UpperCom_MAX_BUF);
+
   /* USER CODE END RTOS_QUEUES */
 
   /* Create the thread(s) */
@@ -156,6 +163,11 @@ void MX_FREERTOS_Init(void) {
   osThreadDef(Robot_Control_Task, Robot_Control, osPriorityRealtime, 0, 512);
   Robot_Control_Handle = osThreadCreate(osThread(Robot_Control_Task), NULL);
 
+  /* definition and creation of Task_CommunicateFromPC_Task */
+  osThreadDef(Task_CommunicateFromPC_Task, USBCommunicateTask_Receive, osPriorityAboveNormal, 0, 256);
+  Task_CommunicateFromPC_Handle = osThreadCreate(osThread(Task_CommunicateFromPC_Task), NULL);
+
+
   /* USER CODE END RTOS_THREADS */
 
 }
@@ -169,6 +181,8 @@ void MX_FREERTOS_Init(void) {
 /* USER CODE END Header_StartDefaultTask */
 void StartDefaultTask(void const * argument)
 {
+  /* init code for USB_DEVICE */
+  MX_USB_DEVICE_Init();
   /* USER CODE BEGIN StartDefaultTask */
   /* Infinite loop */
   for(;;)
