@@ -2,7 +2,7 @@
 #include "Draw.h"
 
 /* 发射舵机 (TIM1 CH4) 参数 */
-#define SHOOT_SERVO_FIRE_ANGLE  90    /* 发射角度 (扳机按下) */
+#define SHOOT_SERVO_FIRE_ANGLE  30    /* 发射角度 (扳机按下) */
 #define SHOOT_HOLD_MS           2000  /* 发射后保持时间 (非阻塞) */
 
 uint8_t Shoot_State = 1;   /* 1=就绪可发射, 0=换弹中 */
@@ -37,6 +37,7 @@ void Shoot(void)
         {
             Shoot_State = 0;               /* 进入拉弓/换弹序列 */
             shoot_phase = SHOOT_DRAW_BACK;
+
         }
         break;
 
@@ -44,6 +45,7 @@ void Shoot(void)
         Draw();                            /* 拉弓: IDLE -> BACK, 到位 -> RESET */
         if (draw_phase == DRAW_RESET)      /* 拉弓完成, 换弹 + 复位并行 */
         {
+            ServoSetAngle(&htim1, TIM_CHANNEL_4, 0);
             shoot_phase = SHOOT_RELOADING;
         }
         break;
@@ -53,6 +55,7 @@ void Shoot(void)
         Draw();                            /* 非阻塞复位 */
         if (Reload_Done && Draw_Done)      /* 换弹与复位都完成 */
         {
+            
             Shoot_State = 1;               /* 恢复就绪 */
             shoot_phase = SHOOT_IDLE;
         }
