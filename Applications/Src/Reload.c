@@ -7,7 +7,7 @@
 #define SERVO_RELOAD_ANGLE       60    /* 换弹舵机角度 */
 #define RELOAD_SERVO_WAIT_MS     3000  /* 换弹舵机停留时间 (非阻塞) */
 #define RELOAD_STEP_DEG   1.05f    /* MIT 位置目标 (弧度) */
-#define RELOAD_KP         0.7f     /* MIT 位置增益 (范围 0~500) */
+#define RELOAD_KP         0.8f     /* MIT 位置增益 (范围 0~500) */
 #define RELOAD_KD         0.3f     /* MIT 速度阻尼 (范围 0~5) */
 #define RELOAD_FULL_TURN_RAD  6.283185307f  /* 环绕: 一圈 360° = 2π rad */
 
