@@ -14,9 +14,13 @@
  */
 #include "Protocol_UpperComputer.h"
 
+#define Pi               3.1416f
+#define Angle_To_Rad     (2 * Pi / 360)
+#define Darts_Len        1000.0f
+#define Len_To_Position  819.2f
 
 /* ================================================================
- * 全局变量定义 (头文件中已 extern 声明, 此处补上实际定义)
+ * 全局变量定义
  * ================================================================ */
 ControlMessge ControlMes;   /* 上位机控制消息实例 */
 bool Fire_Flag = false;      /* 开火标志 */
@@ -25,11 +29,11 @@ bool Fire_Flag = false;      /* 开火标志 */
 /**
  * @brief Yaw 角度(°) -> 编码器位置, 上位机下发角度换算成编码器值
  * @param  Angle 上位机下发的 Yaw 角度(度)
- * @retval 对应的编码器位置 (8192/360 = 22.75556 度/编码值)
+ * @retval 
  */
 float Yaw_Angle_To_Position(float Angle)
 {
-    return Angle * Test_Yaw_SEN;
+    return tan(Angle * Angle_To_Rad) * Darts_Len * Len_To_Position;
 }
 
 
@@ -58,11 +62,6 @@ static float R2int16(uint8_t *p)
  * @param  *Rec 接收到的一帧数据
  * @retval void
  */
-
-
-
-
-
 
 void UpperCom_Receive_From_Up(uint8_t Rec[])
 {

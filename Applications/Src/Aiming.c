@@ -101,6 +101,7 @@ void Aiming_Init(void)
                       AIM_PITCH_SPD_KP, AIM_PITCH_SPD_KD, AIM_PITCH_SPD_KI, AIM_PITCH_SPD_KF,
                       AIM_PITCH_SPD_MAXOUT, AIM_PITCH_SPD_INTLIMIT);
 
+
 }
 
 void Aiming_Yaw(void)
@@ -187,7 +188,7 @@ void Aiming_Pitch(void)
 
     M2006_Array[Dial_Motor].outCurrent = (int16_t)pitchOutCurrent;
 
-    // 打包电流并发送 (Pitch电机ESC ID=7 -> 0x2FF 控制帧第3槽位 iq3)
-    M2006_FUN.M2006_setCurrent(0, 0, M2006_Array[Dial_Motor].outCurrent, 0, CAN1_0x2ff_Tx_Data);
-    CAN_SendData(CAN_SendHandle, &hcan1, CAN_ID_STD, M2006_SENDID, CAN1_0x2ff_Tx_Data);
+    // 打包电流并发送 (Pitch电机ESC ID=7 -> 0x1FF 控制帧第3槽位 iq3, 已改挂 CAN2)
+    M2006_FUN.M2006_setCurrent(0, 0, M2006_Array[Dial_Motor].outCurrent, 0, CAN2_0x2ff_Tx_Data);
+    CAN_SendData(CAN_SendHandle, &hcan2, CAN_ID_STD, M2006_SENDID, CAN2_0x2ff_Tx_Data);
 }

@@ -33,10 +33,6 @@ void Can1Receives(void const *argument)
     {
       M6020_Fun.M6020_getInfo(Can_Export_Data);
     }
-    else if (ID == M2006_DIAL_ID) // M2006 反馈帧 (0x207, 暂时挂在CAN1)
-    {
-      M2006_FUN.M2006_getInfo(Can_Export_Data);
-    }
 				
   }
 }
@@ -57,6 +53,10 @@ void Can2Receives(void const *argument)
     ID = Can_Export_Data.CAN_RxHeader.StdId;
     if(ID >= M3508_READID_START && ID<= M3508_READID_END){
       M3508_getInfo(Can_Export_Data);
+    }
+    else if (ID == M2006_DIAL_ID) // M2006 Pitch 反馈帧 (0x207, 已改挂 CAN2)
+    {
+      M2006_FUN.M2006_getInfo(Can_Export_Data);
     }
   }
 }

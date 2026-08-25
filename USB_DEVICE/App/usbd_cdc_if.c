@@ -22,7 +22,9 @@
 #include "usbd_cdc_if.h"
 
 /* USER CODE BEGIN INCLUDE */
-
+#include <string.h>
+#include "Extern_Handles.h"            /* Communicate_ReceivefromPCHandle 队列句柄 */
+#include "Protocol_UpperComputer.h"    /* UpperCom_MAX_BUF 帧长度常量 */
 /* USER CODE END INCLUDE */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -31,6 +33,9 @@
 
 /* USER CODE BEGIN PV */
 /* Private variables ---------------------------------------------------------*/
+
+/* 上位机帧转发缓冲(长度与队列项大小 UpperCom_MAX_BUF=25 一致, 清零尾部防陈旧字节) */
+static uint8_t UpperCom_RxFrame[UpperCom_MAX_BUF];
 
 /* USER CODE END PV */
 
@@ -261,6 +266,20 @@ static int8_t CDC_Control_FS(uint8_t cmd, uint8_t* pbuf, uint16_t length)
 static int8_t CDC_Receive_FS(uint8_t* Buf, uint32_t *Len)
 {
   /* USER CODE BEGIN 6 */
+  BaseType_t xHigherPriorityTaskWoken = pdFALSE;
+  uint32_t n = *Len;
+
+  if (n > UpperCom_MAX_BUF) n = UpperCom_MAX_BUF;
+
+  /* 数据以帧头 0x42 0x52 开头才转发(丢弃空包/非协议数据), 先拷贝再重新挂载避免覆盖 */
+  if (n >= 2 && Buf[0] == 0x42 && Buf[1] == 0x52)
+  {
+    memset(UpperCom_RxFrame, 0, sizeof(UpperCom_RxFrame));
+    memcpy(UpperCom_RxFrame, Buf, n);
+    xQueueSendToBackFromISR(Communicate_ReceivefromPCHandle, UpperCom_RxFrame, &xHigherPriorityTaskWoken);
+  }
+  portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
+
   USBD_CDC_SetRxBuffer(&hUsbDeviceFS, &Buf[0]);
   USBD_CDC_ReceivePacket(&hUsbDeviceFS);
   return (USBD_OK);

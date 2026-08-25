@@ -18,13 +18,12 @@
 #include "M6020_Motor.h"
 
 void UpperCom_Receive_From_Up(uint8_t Rec[]);
-void UpperCom_Send_To_Up(uint8_t COM);
 float Yaw_Angle_To_Position(float Angle);
 
 
 #define UpperCom_MAX_BUF 25
-#define Test_Pitch_SEN 22.75556
-#define Test_Yaw_SEN 22.75556 // 8192/360 = 22.75556
+
+
 
 // 定义CAN报文的结构体
 typedef struct
