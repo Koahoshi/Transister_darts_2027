@@ -44,4 +44,5 @@ extern ControlMessge ControlMes;
 
 
 extern bool Fire_Flag;
+extern bool UpperCom_DataValid;
 #endif

@@ -24,6 +24,7 @@
  * ================================================================ */
 ControlMessge ControlMes;   /* 上位机控制消息实例 */
 bool Fire_Flag = false;      /* 开火标志 */
+bool UpperCom_DataValid = false;  /* 上位机有效数据标志: 收到第一帧CRC通过0xCD后置true */
 
 
 /**
@@ -79,6 +80,7 @@ void UpperCom_Receive_From_Up(uint8_t Rec[])
 	case 0xCD:
 		if (!Verify_CRC8_Check_Sum(Rec, 5 + Rec[3]))
 			return;
+		UpperCom_DataValid = true;   /* 收到第一帧有效0xCD后解锁瞄准目标 */
 		ControlMes.Auto_YawAngle = Yaw_Angle_To_Position(R2float(&Rec[4]));
 		ControlMes.Auto_PitchPosition = R2int16(&Rec[8]);
 		Fire_Flag = (Rec[10] == 0x01);
