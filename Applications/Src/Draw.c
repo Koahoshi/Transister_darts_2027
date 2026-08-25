@@ -3,7 +3,7 @@
 #include "M3508_Motor.h"
 #include "pid.h"
 
-/* 固定旋转角度 (编码器计数, 8192 = 1 圈, 16384 = 2 圈) */
+/* 固定旋转角度 */
 #define DRAW_ANGLE 600000
 
 /* 方向约定: +1 = totalAngle 增大方向。

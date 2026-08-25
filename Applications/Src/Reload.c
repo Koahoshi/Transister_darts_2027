@@ -30,7 +30,7 @@ void Gimbal_Init(void)
     ServoSetAngle(&htim1, TIM_CHANNEL_1, RELOAD_SERVO_IDLE_ANGLE);
     ServoSetAngle(&htim1, TIM_CHANNEL_2, RELOAD_SERVO_IDLE_ANGLE);
     ServoSetAngle(&htim1, TIM_CHANNEL_3, RELOAD_SERVO_IDLE_ANGLE);
-    ServoSetAngle(&htim1, TIM_CHANNEL_4, RELOAD_SERVO_IDLE_ANGLE);
+    ServoSetAngle(&htim1, TIM_CHANNEL_4, 0);
 
 }
 

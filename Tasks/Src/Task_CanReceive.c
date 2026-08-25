@@ -29,9 +29,9 @@ void Can1Receives(void const *argument)
     {
       G6220_getInfo(Can_Export_Data);
     }
-    else if (ID == M6020_YAW_ID) // M6020 Yaw 反馈帧 (0x205)
+    else if (ID == M2006_DIAL_ID) // M2006 Pitch 反馈帧 (0x207, 已改挂 CAN1)
     {
-      M6020_Fun.M6020_getInfo(Can_Export_Data);
+      M2006_FUN.M2006_getInfo(Can_Export_Data);
     }
 				
   }
@@ -54,9 +54,9 @@ void Can2Receives(void const *argument)
     if(ID >= M3508_READID_START && ID<= M3508_READID_END){
       M3508_getInfo(Can_Export_Data);
     }
-    else if (ID == M2006_DIAL_ID) // M2006 Pitch 反馈帧 (0x207, 已改挂 CAN2)
+    else if (ID == M6020_YAW_ID) // M6020 Yaw 反馈帧 (0x205, 已改挂 CAN2)
     {
-      M2006_FUN.M2006_getInfo(Can_Export_Data);
+      M6020_Fun.M6020_getInfo(Can_Export_Data);
     }
   }
 }

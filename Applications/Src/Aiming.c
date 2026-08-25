@@ -54,7 +54,7 @@ pid_advanced_t M2006s_PitchIPID;       // Pitch 速度环(内环): 速度 -> 电
 #define AIM_PITCH_WHEEL_SCALE     0.5f  /* 摇杆->目标角度每周期增益(越小越慢) */
 #define AIM_PITCH_MAX_TARGET_INC  400.0f  /* 目标角每周期增量限幅(刻度) */
 #define AIM_PITCH_ECD_MAX         8191.0f /* M2006 编码器量程 0~8191 */
-#define M2006_SENDID              0x1FF   /* M2006(ESC ID=7, 5~8号电调控制帧0x2FF), 第3槽位 iq3 */
+#define M2006_SENDID              0x1FF   
 
 /* --- 外环: 位置环 (多圈角度 -> 目标速度) --- */
 #define AIM_PITCH_POS_KP          0.2f
@@ -125,10 +125,10 @@ void Aiming_Yaw(void)
     // 若要"给定较大编码值"的多圈任务, 在此直接覆盖目标角即可, 例如:
     //yaw_target = 94576.0f;   /* 3 圈 = 3 * 8192 */
     // 上位机有效数据(第一帧CRC通过0xCD)到达前, 保持上电锁定当前位置, 避免跳零
-    if (UpperCom_DataValid)
-    {
-        yaw_target = ControlMes.Auto_YawAngle;
-    }
+    // if (UpperCom_DataValid)
+    // {
+    //     yaw_target = ControlMes.Auto_YawAngle;
+    // }
     M6020s_Yaw.targetAngle = (int32_t)yaw_target;
 
     // === 外环(线性位置环): totalAngle 误差 -> 目标速度, 不做角度环绕(支持多圈) ===
@@ -148,9 +148,9 @@ void Aiming_Yaw(void)
 
     M6020s_Yaw.outCurrent = (int16_t)yawOutCurrent;
 
-    // 打包电流并发送 (Yaw电机ID=1 -> uq1)
-    M6020_Fun.M6020_setVoltage(M6020s_Yaw.outCurrent, 0, 0, 0, CAN1_0x1ff_Tx_Data);
-    CAN_SendData(CAN_SendHandle, &hcan1, CAN_ID_STD, M6020_SENDID, CAN1_0x1ff_Tx_Data);
+    // 打包电流并发送 (Yaw电机ID=1 -> uq1, 已改挂 CAN2)
+    M6020_Fun.M6020_setVoltage(M6020s_Yaw.outCurrent, 0, 0, 0, CAN2_0x1ff_Tx_Data);
+    CAN_SendData(CAN_SendHandle, &hcan2, CAN_ID_STD, M6020_SENDID, CAN2_0x1ff_Tx_Data);
 }
 
 void Aiming_Pitch(void)
@@ -174,10 +174,10 @@ void Aiming_Pitch(void)
     // 若要"给定较大编码值"的多圈任务, 在此直接覆盖目标角即可, 例如:
     //pitch_target = 54576.0f;   /* 3 圈 = 3 * 8192 */
     // 上位机有效数据(第一帧CRC通过0xCD)到达前, 保持上电锁定当前位置, 避免跳零
-    if (UpperCom_DataValid)
-    {
-        pitch_target = ControlMes.Auto_PitchPosition;
-    }
+    // if (UpperCom_DataValid)
+    // {
+    //     pitch_target = ControlMes.Auto_PitchPosition;
+    // }
     M2006_Array[Dial_Motor].targetAngle = (int32_t)pitch_target;
 
     //=== 外环(线性位置环): totalAngle 误差 -> 目标速度, 不做角度环绕(支持多圈) ===
@@ -196,7 +196,7 @@ void Aiming_Pitch(void)
 
     M2006_Array[Dial_Motor].outCurrent = (int16_t)pitchOutCurrent;
 
-    // 打包电流并发送 (Pitch电机ESC ID=7 -> 0x1FF 控制帧第3槽位 iq3, 已改挂 CAN2)
-    M2006_FUN.M2006_setCurrent(0, 0, M2006_Array[Dial_Motor].outCurrent, 0, CAN2_0x2ff_Tx_Data);
-    CAN_SendData(CAN_SendHandle, &hcan2, CAN_ID_STD, M2006_SENDID, CAN2_0x2ff_Tx_Data);
+    // 打包电流并发送 (Pitch电机ESC ID=7 -> 0x1FF 控制帧第3槽位 iq3, 已改挂 CAN1)
+    M2006_FUN.M2006_setCurrent(0, 0, M2006_Array[Dial_Motor].outCurrent, 0, CAN1_0x1ff_Tx_Data);
+    CAN_SendData(CAN_SendHandle, &hcan1, CAN_ID_STD, M2006_SENDID, CAN1_0x1ff_Tx_Data);
 }
