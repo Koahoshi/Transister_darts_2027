@@ -51,8 +51,8 @@ pid_advanced_t M2006s_PitchIPID;       // Pitch 速度环(内环): 速度 -> 电
  * Pitch 串级双环控制参数 (M2006电机, DT7 ch3)
  * ================================================================ */
 #define AIM_PITCH_TARGET_ECD      0.0f   /* 上电后要转到的指定编码值(0~8191) */
-#define AIM_PITCH_WHEEL_SCALE     0.5f  /* 摇杆->目标角度每周期增益(越小越慢) */
-#define AIM_PITCH_MAX_TARGET_INC  400.0f  /* 目标角每周期增量限幅(刻度) */
+#define AIM_PITCH_WHEEL_SCALE     1.0f  /* 摇杆->目标角度每周期增益(越小越慢) */
+#define AIM_PITCH_MAX_TARGET_INC  800.0f  /* 目标角每周期增量限幅(刻度) */
 #define AIM_PITCH_ECD_MAX         8191.0f /* M2006 编码器量程 0~8191 */
 #define M2006_SENDID              0x1FF   
 
@@ -61,9 +61,9 @@ pid_advanced_t M2006s_PitchIPID;       // Pitch 速度环(内环): 速度 -> 电
 #define AIM_PITCH_POS_KI          0.0f
 #define AIM_PITCH_POS_KD          0.1f
 #define AIM_PITCH_POS_KF          0.0f   /* 多圈阶跃目标时禁用前馈, 避免大目标跳变尖峰 */
-#define AIM_PITCH_POS_MAXOUT      1200.0f   /* 外环输出硬限幅 = 目标速度上限(RPM) */
+#define AIM_PITCH_POS_MAXOUT      2500.0f   /* 外环输出硬限幅 = 目标速度上限(RPM) */
 #define AIM_PITCH_POS_INTLIMIT    800.0f    /* 外环积分限幅(RPM) */
-#define AIM_PITCH_SPD_LIMIT       1200.0f    /* 期望最大转速限幅(RPM), 显式夹目标速度 */
+#define AIM_PITCH_SPD_LIMIT       2500.0f    /* 期望最大转速限幅(RPM), 显式夹目标速度 */
 
 /* --- 内环: 速度环 (速度 -> 电流) --- */
 #define AIM_PITCH_SPD_KP          10.0f
