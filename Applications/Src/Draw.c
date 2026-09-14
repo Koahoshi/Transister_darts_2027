@@ -4,7 +4,7 @@
 #include "pid.h"
 
 /* 固定旋转角度 */
-#define DRAW_ANGLE 600000
+#define DRAW_ANGLE 1320000
 
 /* 方向约定: +1 = totalAngle 增大方向。
  * 左电机 drawback=顺时针, reset=逆时针; 右电机与之镜像。
@@ -29,9 +29,9 @@
 #define DRAW_POS_KI          0.0f
 #define DRAW_POS_KD          1.0f
 #define DRAW_POS_KF          0.0f
-#define DRAW_POS_MAXOUT      1500.0f                /* 外环输出硬限幅 = 目标速度上限 (RPM) */
+#define DRAW_POS_MAXOUT      2500.0f                /* 外环输出硬限幅 = 目标速度上限 (RPM) */
 #define DRAW_POS_INTLIMIT    400.0f                /* 外环积分限幅 (RPM) */
-#define DRAW_SPD_LIMIT       1500.0f                /* 期望最大转速限幅 (RPM) */
+#define DRAW_SPD_LIMIT       2500.0f                /* 期望最大转速限幅 (RPM) */
 
 /* --- 内环: 速度环 (RPM -> 电流) --- */
 #define DRAW_SPD_KP          10.0f
