@@ -51,6 +51,7 @@ typedef struct
     int32_t targetAngle;      // 目标角度
     uint16_t lastAngle;       // 上次的角度
     int32_t totalAngle;       // 累积总共角度
+    int32_t zeroAngle;        // 标零撞板位置 (新零点基准, 有效位置 = totalAngle - zeroAngle)
     int16_t turnCount;        // 转过的圈数
     int16_t outCurrent;       // 输出电流
     uint8_t InfoUpdateFlag;   // 信息读取更新标志

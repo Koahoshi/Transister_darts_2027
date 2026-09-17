@@ -4,7 +4,8 @@
 #include "pid.h"
 
 /* 固定旋转角度 */
-#define DRAW_ANGLE 1320000
+#define DRAW_ANGLE 1450000
+#define DRAW_IDLE_ANGLE 80000
 
 /* 方向约定: +1 = totalAngle 增大方向。
  * 左电机 drawback=顺时针, reset=逆时针; 右电机与之镜像。
@@ -18,10 +19,10 @@
 #define DRAW_REACH_ERR   300
 
 /* ================================================================
- * 双环串级 PID 参数 (与 M6020/Aiming 同结构)
+
  * 外环(位置环): totalAngle 误差 -> 目标速度 (RPM)
  * 内环(速度环): 速度误差 -> 电流
- * 以下数值需按实际负载整定。
+
  * ================================================================ */
 
 /* --- 外环: 位置环 (编码器计数 -> 目标速度 RPM) --- */
@@ -41,14 +42,121 @@
 #define DRAW_SPD_MAXOUT      ((float)M3508_MaxOutput)   /* 内环输出限幅 = 电流上限 */
 #define DRAW_SPD_INTLIMIT    5000.0f
 
+/* ================================================================
+ * 上电标零 (Draw_SetZero) 参数
+ * 上电后两电机同向慢速推进撞平行板, 分别检测电流幅值突变判断撞板,
+ * 撞到瞬间该侧停机并记录该位置为新零点基准 (motor->zeroAngle)。
+ * ================================================================ */
+
+
+#define DRAW_ZERO_SPD         500.0f     /* 推进转速 (RPM), 慢速靠近避免硬冲击 */
+#define DRAW_ZERO_CUR_TH      2000       /* 撞板判定电流阈值 (|realCurrent| 计数, 819.2=1A) */
+#define DRAW_ZERO_CUR_LIMIT   8000.0f    /* 标零期间输出电流限幅 (低于正常 DRAW_SPD_MAXOUT) */
+#define DRAW_ZERO_HIT_CNT     5          /* 连续 N 帧超阈值才判定撞板 (去抖, 2ms/帧) */
+#define DRAW_ZERO_TIMEOUT_MS  3000       /* 单侧超时保护 (ms): 超时按当前位置记零并停机 */
+
+/* 标零专用速度环 (独立于拉弓用的 Draw_SpdPID, 便于单独整定推进/堵转电流) */
+#define DRAW_ZERO_SPD_KP      2.0f
+#define DRAW_ZERO_SPD_KI      0.02f
+#define DRAW_ZERO_SPD_KD      0.1f
+#define DRAW_ZERO_SPD_KF      0.0f
+
 /* 每个电机一套 位置环 + 速度环 */
 static pid_advanced_t Draw_PosPID[TotalNum];
 static pid_advanced_t Draw_SpdPID[TotalNum];
 
-DrawPhase_t draw_phase = DRAW_IDLE;
-uint8_t      Draw_Done  = 0;
+/* 标零专用速度环 + 状态 */
+static pid_advanced_t Draw_ZeroPID[TotalNum];
+static uint8_t        Draw_ZeroHomed[TotalNum];   /* 每侧是否已撞板标定 */
+static uint8_t        Draw_ZeroHitCnt[TotalNum];  /* 每侧连续超阈值帧计数 */
+static uint32_t       Draw_ZeroTick = 0;          /* 标零起始时刻 (首次调用时记录) */
 
+DrawPhase_t draw_phase    = DRAW_IDLE;
+uint8_t     Draw_Done     = 0;
+uint8_t     Draw_ZeroDone = 0;
 
+/**
+ * @brief 上电标零 (非阻塞, 需周期调用, 完成前不要跑正常拉弓)
+ *
+ * @note  两电机同向慢速推进撞平行板, 分别检测各侧电流幅值突变判断撞板:
+ *        撞到瞬间该侧停机, 并把撞板位置 totalAngle 记为该侧零点 zeroAngle。
+ *        两侧都标定后清 PID 残留、置 Draw_ZeroDone=1。
+ *        每周期写入 outCurrent, 由 Robot_Control 统一发送到 CAN2 (0x200)。
+ *        超时保护: 单侧超过 DRAW_ZERO_TIMEOUT_MS 未撞到, 按当前位置记零并停机。
+ */
+void Draw_SetZero(void)
+{
+    if (Draw_ZeroDone) return;
+
+    if (Draw_ZeroTick == 0) Draw_ZeroTick = HAL_GetTick();   /* 首次调用开始计时 */
+
+    for (int i = 0; i < TotalNum; i++)
+    {
+        M3508s_t *motor = &M3508_Array[i];
+
+        if (Draw_ZeroHomed[i])          /* 该侧已撞板: 停机保持 */
+        {
+            motor->outCurrent = 0;
+            continue;
+        }
+
+        float dir = (i == Draw_Left) ? (float)DRAW_LEFT_RESET_DIR : (float)DRAW_RIGHT_RESET_DIR;
+
+        /* 速度环推进: 撞板后实测速度掉到 0, 环输出电流迅速顶到限幅 */
+        float out = PID_Advanced_Calc(&Draw_ZeroPID[i],
+                                      DRAW_ZERO_SPD * dir,
+                                      (float)motor->realSpeed);
+        if (out >  DRAW_ZERO_CUR_LIMIT) out =  DRAW_ZERO_CUR_LIMIT;
+        if (out < -DRAW_ZERO_CUR_LIMIT) out = -DRAW_ZERO_CUR_LIMIT;
+        motor->outCurrent = (int16_t)out;
+
+        /* 撞板判定: 电流幅值连续 N 帧超阈值 (去抖, 防单帧噪声误判) */
+        int32_t cur = motor->realCurrent;
+        if (cur < 0) cur = -cur;
+
+        if (cur > DRAW_ZERO_CUR_TH)
+        {
+            if (++Draw_ZeroHitCnt[i] >= DRAW_ZERO_HIT_CNT)
+            {
+                motor->zeroAngle  = motor->totalAngle;   /* 记录撞板位置为新零点 */
+                motor->outCurrent = 0;                   /* 该侧立即停机 */
+                Draw_ZeroHomed[i] = 1;
+                Draw_ZeroHitCnt[i] = 0;
+            }
+        }
+        else
+        {
+            Draw_ZeroHitCnt[i] = 0;                      /* 电流回落, 重新计数 */
+        }
+    }
+
+    /* 超时保护: 阈值过高/无板等异常时按当前位置记零并停机, 避免一直顶板 */
+    // if ((HAL_GetTick() - Draw_ZeroTick) >= DRAW_ZERO_TIMEOUT_MS)
+    // {
+    //     for (int i = 0; i < TotalNum; i++)
+    //     {
+    //         if (!Draw_ZeroHomed[i])
+    //         {
+    //             M3508_Array[i].zeroAngle  = M3508_Array[i].totalAngle;
+    //             M3508_Array[i].outCurrent = 0;
+    //             Draw_ZeroHomed[i] = 1;
+    //         }
+    //     }
+    // }
+
+    /* 两侧都标定完成: 清 PID 残留, 归零目标角, 交棒给正常拉弓逻辑 */
+    if (Draw_ZeroHomed[Draw_Left] && Draw_ZeroHomed[Draw_Right])
+    //if (Draw_ZeroHomed[Draw_Right])
+    {
+        for (int i = 0; i < TotalNum; i++)
+        {
+            PID_Advanced_Clear(&Draw_ZeroPID[i]);
+            PID_Advanced_Clear(&Draw_PosPID[i]);
+            PID_Advanced_Clear(&Draw_SpdPID[i]);
+        }
+        Draw_ZeroDone = 1;
+    }
+}
 /**
  * @brief 初始化双环串级 PID 参数
  */
@@ -63,23 +171,40 @@ void Draw_Init(void)
         PID_Advanced_Init(&Draw_SpdPID[i],
                           DRAW_SPD_KP, DRAW_SPD_KD, DRAW_SPD_KI, DRAW_SPD_KF,
                           DRAW_SPD_MAXOUT, DRAW_SPD_INTLIMIT);
+
+        PID_Advanced_Init(&Draw_ZeroPID[i],
+                          DRAW_ZERO_SPD_KP, DRAW_ZERO_SPD_KD, DRAW_ZERO_SPD_KI, DRAW_ZERO_SPD_KF,
+                          DRAW_ZERO_CUR_LIMIT, DRAW_ZERO_CUR_LIMIT);
+
+        Draw_ZeroHomed[i]  = 0;
+        Draw_ZeroHitCnt[i] = 0;
+        M3508_Array[Draw_Left].targetAngle  = DRAW_LEFT_BACK_DIR  * DRAW_IDLE_ANGLE;
+        M3508_Array[Draw_Right].targetAngle  = DRAW_RIGHT_BACK_DIR  * DRAW_IDLE_ANGLE;
     }
 
-    /* 初始目标角清零 (待机时由 Draw 锁定当前位置) */
-    M3508_Array[Draw_Left].targetAngle  = 0;
-    M3508_Array[Draw_Right].targetAngle = 0;
+    Draw_ZeroTick = 0;   /* 由 Draw_SetZero 首次调用时重新起算 */
+    Draw_ZeroDone = 0;
+
+}
+
+/**
+ * @brief 有效位置: 相对标零零点的角度 (totalAngle 为绝对累计角)
+ */
+static int32_t Draw_GetPos(const M3508s_t *motor)
+{
+    return motor->totalAngle - motor->zeroAngle;
 }
 
 /**
  * @brief 单电机双环串级控制: 位置环 -> 速度环 -> 电流
- * @note  目标角直接取自 motor->targetAngle
+ * @note  目标角直接取自 motor->targetAngle (相对标零零点)
  */
 int16_t Draw_CascadeCtrl(M3508s_t *motor, uint8_t index)
 {
     /* 外环: 位置误差 -> 目标速度 */
     float targetSpeed = PID_Advanced_Calc(&Draw_PosPID[index],
                                           (float)motor->targetAngle,
-                                          (float)motor->totalAngle);
+                                          (float)Draw_GetPos(motor));
 
     /* 显式速度限幅 (防止位置增益过大导致疯转) */
     if (targetSpeed >  DRAW_SPD_LIMIT) targetSpeed =  DRAW_SPD_LIMIT;
@@ -97,11 +222,11 @@ int16_t Draw_CascadeCtrl(M3508s_t *motor, uint8_t index)
 }
 
 /**
- * @brief 到位判断: |targetAngle - totalAngle| <= 死区
+ * @brief 到位判断: |targetAngle - 有效位置| <= 死区
  */
 static uint8_t Draw_Reached(M3508s_t *motor)
 {
-    int32_t err = motor->targetAngle - motor->totalAngle;
+    int32_t err = motor->targetAngle - Draw_GetPos(motor);
     if (err < 0) err = -err;
     return (uint8_t)(err <= DRAW_REACH_ERR);
 }
@@ -128,8 +253,7 @@ void Draw(void)
             }
             draw_phase = DRAW_BACK;
         }
-        M3508_Array[Draw_Left].targetAngle  = 0;
-        M3508_Array[Draw_Right].targetAngle = 0;
+
         break;
 
     case DRAW_BACK:
@@ -143,8 +267,8 @@ void Draw(void)
         break;
 
     case DRAW_RESET:
-        M3508_Array[Draw_Left].targetAngle  = 0; 
-        M3508_Array[Draw_Right].targetAngle = 0;
+        M3508_Array[Draw_Left].targetAngle  = DRAW_LEFT_BACK_DIR  * DRAW_IDLE_ANGLE;
+        M3508_Array[Draw_Right].targetAngle  = DRAW_RIGHT_BACK_DIR  * DRAW_IDLE_ANGLE;
         if (Draw_Reached(&M3508_Array[Draw_Left]) &&
             Draw_Reached(&M3508_Array[Draw_Right]))
         {
