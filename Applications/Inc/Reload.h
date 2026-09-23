@@ -17,7 +17,8 @@
 void Gimbal_Init(void);
 void Reload(void);
 void G6220_Set_Rate(void);
-
+uint32_t ReloadServoChannel(uint16_t order);   /* 换弹序号 -> TIM1 通道映射 */
+uint32_t ReloadEleGPIO(uint16_t order);
 extern uint8_t Reload_Done;   /* 1 = 换弹完成 */
 
 
