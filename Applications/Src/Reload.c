@@ -19,6 +19,7 @@
 #define RELOAD_TO_ZERO_SPEED   2.0f                            /* rad/s, 5.25 rad 约 4 秒转完 */
 #define RELOAD_TO_ZERO_STEP    (RELOAD_TO_ZERO_SPEED / 500.0f) /* 每周期步长 (控制周期 2ms = 500Hz) */
 
+#define RELOAD_REACH_ERR 0.05f/* 到位判断误差 (弧度) */
 
 uint16_t Servo_order = 1;
 uint16_t Ele_order = 1;
@@ -88,7 +89,12 @@ void Reload_Rotate_Step(void)
 
     G6220s_Row.outPosition = reload_target_pos;
 }
-
+uint8_t Reload_Reached(void)
+{
+    float err = reload_target_pos - G6220s_Row.realAngle;
+    if (err < 0) err = -err;
+    return (uint8_t)(err <= RELOAD_REACH_ERR);
+}
 void G6220_To_Zero(void)
 {
     reload_target_pos = 0.0f;   /* 归零 */
@@ -106,13 +112,19 @@ void Reload(void)
     switch (reload_phase)
     {
     case RELOAD_IDLE:
-        //if (draw_phase == DRAW_RESET && !Reload_Done)   /* 拉弓到位, 开始换弹 */
-        if (!Reload_Done) 
+        if (draw_phase == DRAW_RESET && !Reload_Done)   /* 拉弓到位, 开始换弹 */
+        //if (!Reload_Done)
         {
-            Reload_Rotate_Step();
+            Reload_Rotate_Step();          
+            reload_phase = RELOAD_MOVE;    
+        }
+        break;
+
+    case RELOAD_MOVE:
+        if (Reload_Reached())
+        {
             //ServoSetAngle(&htim1, ReloadServoChannel(Servo_order), SERVO_RELOAD_ANGLE);
             HAL_GPIO_TogglePin(GPIOB, ReloadEleGPIO(Ele_order));
-            
             reload_tick  = HAL_GetTick();
             reload_phase = RELOAD_WAIT;
         }

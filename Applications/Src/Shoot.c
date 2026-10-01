@@ -40,7 +40,7 @@ void Shoot(void)
         {
             Shoot_State = 0;               /* 进入拉弓/换弹序列 */
             ServoSetAngle(&htim1, TIM_CHANNEL_4, 0);
-            shoot_phase = SHOOT_RELOADING;
+            shoot_phase = SHOOT_DRAW_BACK;
             
         }
         break;
@@ -56,10 +56,10 @@ void Shoot(void)
 
     case SHOOT_RELOADING:
         Reload();
-        //Draw(); 
-        //if (Reload_Done && Draw_Done) 
+        Draw(); 
+        if (Reload_Done && Draw_Done) 
         //if (Draw_Done) 
-        if (Reload_Done) 
+        //if (Reload_Done) 
         {
             
             Shoot_State = 1;               /* 恢复就绪 */

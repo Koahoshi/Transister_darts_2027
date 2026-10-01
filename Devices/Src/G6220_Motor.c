@@ -208,51 +208,11 @@ void G6220_getInfo(Can_Export_Data_t RxMessage)
     G6220_Array[index]->torque = uint_to_float(
         G6220_Array[index]->torqueInit, G6220_T_MIN, G6220_T_MAX, 12);
 
-    /* ---- 多圈计数 ---- */
-    if (G6220_Array[index]->realAngle - G6220_Array[index]->lastAngle < -6500)
-    {
-        G6220_Array[index]->turnCount++;
-    }
-    if (G6220_Array[index]->lastAngle - G6220_Array[index]->realAngle < -6500)
-    {
-        G6220_Array[index]->turnCount--;
-    }
-
-    G6220_Array[index]->totalAngle =
-        G6220_Array[index]->realAngle + (8192 * G6220_Array[index]->turnCount);
-
     /* ---- 帧率统计, 数据更新标志位 ---- */
     G6220_Array[index]->InfoUpdateFrame++;
     G6220_Array[index]->InfoUpdateFlag = 1;
 }
 
-/* ================================================================
- *  目标设定与重置
- * ================================================================ */
-
-/**
- * @brief  设定 G6220 电机的目标角度
- * @param  motor  电机实例指针
- * @param  angle  目标角度值 (编码器单位)
- * @retval None
- */
-void G6220_setTargetAngle(G6220s_t *motor, int32_t angle)
-{
-    motor->targetAngle = angle;
-}
-
-/**
- * @brief  重置 G6220 电机多圈累计
- * @note   调用此函数以解决 totalAngle 等溢出问题
- * @param  motor  电机实例指针
- * @retval None
- */
-void G6220_Reset(G6220s_t *motor)
-{
-    motor->lastAngle  = motor->realAngle;
-    motor->totalAngle = motor->realAngle;
-    motor->turnCount  = 0;
-}
 
 /* ================================================================
  *  在线检测

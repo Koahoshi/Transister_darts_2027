@@ -224,7 +224,7 @@ int16_t Draw_CascadeCtrl(M3508s_t *motor, uint8_t index)
 /**
  * @brief 到位判断: |targetAngle - 有效位置| <= 死区
  */
-static uint8_t Draw_Reached(M3508s_t *motor)
+uint8_t Draw_Reached(M3508s_t *motor)
 {
     int32_t err = motor->targetAngle - Draw_GetPos(motor);
     if (err < 0) err = -err;
