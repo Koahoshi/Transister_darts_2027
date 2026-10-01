@@ -12,6 +12,7 @@
 #include "G6220_Motor.h"
 
 
+
 G6220s_t G6220s_Row;
 G6220s_t *G6220_Array[G6220_MOTOR_NUM] = {&G6220s_Row};
 
@@ -276,4 +277,49 @@ void Check_G6220(void)
         }
         G6220_Array[i]->InfoUpdateFrame = 0;
     }
+}
+
+/* ================================================================
+ *  调试: 摇杆点动 + 保存零点
+ * ================================================================ */
+
+/**
+ * @brief 调试模式 ch0 增量系数
+ * @note  ch0 满偏 1024, 控制周期 2ms (500Hz)。
+ *        满杆速度 = 1024 * 系数 * 500 (rad/s)。
+ *        0.00002f -> 满杆约 10.2 rad/s, 小幅度推杆约 1 rad/s, 便于微调。
+ *        手感不对就改这个值。
+ */
+#define G6220_DEBUG_CH0_RATIO   0.000005f
+
+/**
+ * @brief  G6220 调试函数 (摇杆点动 + 拨杆保存零点)
+ *
+ * @note   需周期调用 (与 G6220_setParameter 同一循环, 建议 2ms)。
+ *         - ch0 推杆: outPosition 增量累加, 松手停住 (点动)。
+ *           增量式, 保存零点后从 0 重新累计, 不会跳。
+ *         - s2 上拨 (上升沿): 把当前位置保存为零点, 累计目标同步清零。
+ *
+ *         注意: 增量累加久了 outPosition 会超出 MIT 量程 ±12.5 rad,
+ *         而 float_to_uint 不做限幅, 超范围会在 uint16 里回绕成反向大角度,
+ *         导致电机猛冲。因此这里必须夹紧在 G6220_P_MAX / G6220_P_MIN 内。
+ */
+void G6220_Debug(void)
+{
+    static uint8_t s2_last = RC_SW_UP;
+
+    /* s2 上拨 (上升沿): 保存当前为零点, 累计目标同步清零 */
+    if (RC_CtrlData.rc.s2 == RC_SW_UP && s2_last != RC_SW_UP)
+    {
+        G6220_Save_Pos_Zero();
+        G6220s_Row.outPosition = 0.0f;
+    }
+    s2_last = RC_CtrlData.rc.s2;
+
+    /* ch0 推杆点动: 增量累加目标位置 (ch0 在 DT7 里已做过 ±10 死区) */
+    G6220s_Row.outPosition += (float)RC_CtrlData.rc.ch0 * G6220_DEBUG_CH0_RATIO;
+
+    /* 夹紧在 MIT 位置量程内 (超范围会被 float_to_uint 回绕, 见上面说明) */
+    if (G6220s_Row.outPosition > G6220_P_MAX) G6220s_Row.outPosition = G6220_P_MAX;
+    if (G6220s_Row.outPosition < G6220_P_MIN) G6220s_Row.outPosition = G6220_P_MIN;
 }

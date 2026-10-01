@@ -3,13 +3,21 @@
 #include "Draw.h"
 
 /* 换弹测试参数 (后续接真实换弹状态机时替换) */
-#define RELOAD_SERVO_IDLE_ANGLE  0     /* 待机角度 */
+#define RELOAD_SERVO_IDLE_ANGLE  120     /* 待机角度 */
 #define SERVO_RELOAD_ANGLE       60    /* 换弹舵机角度 */
-#define RELOAD_SERVO_WAIT_MS     3000  /* 换弹舵机停留时间 (非阻塞) */
+#define RELOAD_SERVO_WAIT_MS     1000  /* 换弹舵机停留时间 (非阻塞) */
 #define RELOAD_STEP_DEG   1.05f    /* MIT 位置目标 (弧度) */
-#define RELOAD_KP         0.8f     /* MIT 位置增益 (范围 0~500) */
-#define RELOAD_KD         0.3f     /* MIT 速度阻尼 (范围 0~5) */
+#define RELOAD_KP         0.7f     /* MIT 位置增益 (范围 0~500) */
+#define RELOAD_KD         0.1f     /* MIT 速度阻尼 (范围 0~5) */
+#define RELOAD_TO_ZERO_KP 0.5f
+#define RELOAD_TO_ZERO_KD 0.1f
 #define RELOAD_FULL_TURN_RAD  6.283185307f  /* 环绕: 一圈 360° = 2π rad */
+
+/* 回零斜坡: 整圈走完后缓慢反转 300° 回到零点。
+ * 用斜坡逼近而不是一次跳变目标 —— 一次性跳 5.25 rad 的力矩是前进一步的 5 倍
+ * (τ = Kp·Δp), 会直接甩飞; 斜坡速度与 Kp 解耦, 想多慢就多慢。 */
+#define RELOAD_TO_ZERO_SPEED   2.0f                            /* rad/s, 5.25 rad 约 4 秒转完 */
+#define RELOAD_TO_ZERO_STEP    (RELOAD_TO_ZERO_SPEED / 500.0f) /* 每周期步长 (控制周期 2ms = 500Hz) */
 
 
 uint16_t Servo_order = 1;
@@ -74,13 +82,18 @@ uint32_t ReloadEleGPIO(uint16_t order){
  * @brief 换弹旋转一步: 目标位置在当前零点基础上累加 60°, 满一圈(360°)环绕
  * @note  替换原来的"重设零点 + 固定目标"方式
  */
-static void Reload_Rotate_Step(void)
+void Reload_Rotate_Step(void)
 {
     reload_target_pos += RELOAD_STEP_DEG;             /* 目标 +60° */
 
     G6220s_Row.outPosition = reload_target_pos;
 }
 
+void G6220_To_Zero(void)
+{
+    reload_target_pos = 0.0f;   /* 归零 */
+    G6220s_Row.outPosition = reload_target_pos;
+}
 /**
  * @brief 换弹流程 (非阻塞, 需周期调用)
  *
@@ -93,10 +106,11 @@ void Reload(void)
     switch (reload_phase)
     {
     case RELOAD_IDLE:
-        if (draw_phase == DRAW_RESET && !Reload_Done)   /* 拉弓到位, 开始换弹 */
+        //if (draw_phase == DRAW_RESET && !Reload_Done)   /* 拉弓到位, 开始换弹 */
+        if (!Reload_Done) 
         {
             Reload_Rotate_Step();
-            ServoSetAngle(&htim1, ReloadServoChannel(Servo_order), SERVO_RELOAD_ANGLE);
+            //ServoSetAngle(&htim1, ReloadServoChannel(Servo_order), SERVO_RELOAD_ANGLE);
             HAL_GPIO_TogglePin(GPIOB, ReloadEleGPIO(Ele_order));
             
             reload_tick  = HAL_GetTick();
@@ -107,21 +121,47 @@ void Reload(void)
     case RELOAD_WAIT:
         if ((HAL_GetTick() - reload_tick) >= RELOAD_SERVO_WAIT_MS)
         {
-            ServoSetAngle(&htim1, ReloadServoChannel(Servo_order), RELOAD_SERVO_IDLE_ANGLE);
-            
+            //ServoSetAngle(&htim1, ReloadServoChannel(Servo_order), RELOAD_SERVO_IDLE_ANGLE);
+
             Servo_order++;
             Ele_order++;
-            if (Servo_order > 3)
-            {
-                Servo_order = 1;
-            }
             if (Ele_order > 3)
             {
                 Ele_order = 1;
             }
-            Reload_Rotate_Step();
-            Reload_Done = 1;   /* 换弹完成 */
+
+            if (Servo_order > 3)
+            {
+                /* 整圈走完: 切回零软增益, 交给斜坡阶段缓慢反转 300° (先不置 Done) */
+                Servo_order = 1;
+                G6220s_Row.outKp = RELOAD_TO_ZERO_KP;
+                G6220s_Row.outKd = RELOAD_TO_ZERO_KD;
+                reload_phase = RELOAD_TO_ZERO;
+            }
+            else
+            {
+                G6220s_Row.outKp = RELOAD_KP;
+                G6220s_Row.outKd = RELOAD_KD;
+                Reload_Rotate_Step();
+                Reload_Done  = 1;   /* 换弹完成 */
+                reload_phase = RELOAD_IDLE;
+            }
+        }
+        break;
+
+    case RELOAD_TO_ZERO:
+        /* 斜坡逼近零点: 目标每周期只降一点, 速度由 RELOAD_TO_ZERO_SPEED 决定 */
+        reload_target_pos -= RELOAD_TO_ZERO_STEP;
+        if (reload_target_pos <= 0.0f)
+        {
+            G6220_To_Zero();          /* 精确落到 0 */
+            G6220_Set_Rate();         /* 恢复换弹那套增益 */
+            Reload_Done  = 1;         /* 回零完成, 换弹才算完成 */
             reload_phase = RELOAD_IDLE;
+        }
+        else
+        {
+            G6220s_Row.outPosition = reload_target_pos;
         }
         break;
     }

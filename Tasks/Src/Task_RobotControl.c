@@ -20,7 +20,7 @@ void Robot_Control(void const *argument)
 {
     portTickType xLastWakeTime;                        // 记录任务上次唤醒的时间点，用于精确周期控制。
     const TickType_t TimeIncrement = pdMS_TO_TICKS(2); // 每2毫秒进入数据发送
-
+    vTaskDelay(pdMS_TO_TICKS(1500));
     Gimbal_Init(); // 初始化换弹机构
     // DJI_VT13_Init();       // 初始化DJI_VT13遥控器
     Aiming_Init();         // 初始化瞄准模块
@@ -35,14 +35,7 @@ void Robot_Control(void const *argument)
         DT7_Handle();
         Aiming_Yaw();
         Aiming_Pitch();
-        // ServoSetAngle(&htim1, TIM_CHANNEL_1, 0); // 设置通道1的角度为0度
-        // delay_ms(1000); // 延时1秒
-        // ServoSetAngle(&htim1, TIM_CHANNEL_1, 90); // 设置通道1的角度为90度
-        // delay_ms(1000); // 延时1秒
-        // ServoSetAngle(&htim1, TIM_CHANNEL_1, 180); // 设置通道1的角度为180度
-        // delay_ms(1000); // 延时1秒
-        // ServoSetAngle(&htim1, TIM_CHANNEL_1, 90); // 设置通道1的角度为90度
-        // delay_ms(1000); // 延时1秒
+
          /****************整合电流数据***************/
          uint8_t data1[8], data2[8];
 
@@ -58,6 +51,7 @@ void Robot_Control(void const *argument)
             M3508_Array[Draw_Left].outCurrent  = Draw_CascadeCtrl(&M3508_Array[Draw_Left],  Draw_Left);
             M3508_Array[Draw_Right].outCurrent = Draw_CascadeCtrl(&M3508_Array[Draw_Right], Draw_Right);
         }
+        G6220_Debug();
 
         G6220_setParameter(G6220s_Row.outPosition, G6220s_Row.outSpeed, G6220s_Row.outKp, G6220s_Row.outKd, G6220s_Row.outTorque, data2);
         M3508_setCurrent(M3508_Array[Draw_Left].outCurrent, M3508_Array[Draw_Right].outCurrent, 0, 0, data1);

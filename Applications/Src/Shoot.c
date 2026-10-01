@@ -3,7 +3,7 @@
 
 /* 发射舵机 (TIM1 CH4) 参数 */
 #define SHOOT_SERVO_FIRE_ANGLE  60    /* 发射角度 (扳机按下) */
-#define SHOOT_HOLD_MS           100  /* 发射后保持时间 (非阻塞) */
+#define SHOOT_HOLD_MS           500  /* 发射后保持时间 (非阻塞) */
 
 uint8_t Shoot_State = 1;   /* 1=就绪可发射, 0=换弹中 */
 static ShootPhase_t shoot_phase = SHOOT_IDLE;
@@ -40,7 +40,7 @@ void Shoot(void)
         {
             Shoot_State = 0;               /* 进入拉弓/换弹序列 */
             ServoSetAngle(&htim1, TIM_CHANNEL_4, 0);
-            shoot_phase = SHOOT_DRAW_BACK;
+            shoot_phase = SHOOT_RELOADING;
             
         }
         break;
@@ -55,10 +55,11 @@ void Shoot(void)
         break;
 
     case SHOOT_RELOADING:
-        //Reload()
-        Draw(); 
+        Reload();
+        //Draw(); 
         //if (Reload_Done && Draw_Done) 
-        if (Draw_Done) 
+        //if (Draw_Done) 
+        if (Reload_Done) 
         {
             
             Shoot_State = 1;               /* 恢复就绪 */

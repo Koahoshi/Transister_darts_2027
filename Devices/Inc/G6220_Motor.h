@@ -16,7 +16,7 @@
 #include "main.h"
 #include "typedef.h"
 #include "Task_CanReceive.h"
-
+#include "DT7.h"
 #include "BSP_Can.h"
 
 /* ================================================================
@@ -150,5 +150,6 @@ void G6220_getInfo(Can_Export_Data_t RxMessage);
 void G6220_setTargetAngle(G6220s_t *motor, int32_t angle);
 void G6220_Reset(G6220s_t *motor);
 void Check_G6220(void);
+void G6220_Debug(void);
 
 #endif /* __G6220_MOTOR_H */
