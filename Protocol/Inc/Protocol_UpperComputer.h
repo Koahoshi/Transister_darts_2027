@@ -16,11 +16,14 @@
 #include "usbd_cdc_if.h"
 #include "M2006_Motor.h"
 #include "M6020_Motor.h"
+#include "Aiming.h"
 
 void UpperCom_Receive_From_Up(uint8_t Rec[]);
-float Yaw_Angle_To_Position(float Angle);
+void UpperCom_To_Up(void);   // 按周期回传 9 字节状态帧(is_stationary = IsAmingDone())
+float Yaw_Rad_To_Position(float Rad);
 
 
+// 25 字节命令帧长度, 与 DartMcuProtocol.hpp 的 kFrameSize 一致
 #define UpperCom_MAX_BUF 25
 
 
@@ -28,9 +31,9 @@ float Yaw_Angle_To_Position(float Angle);
 // 定义CAN报文的结构体
 typedef struct
 {
-    float Auto_YawAngle;
-    float Auto_PitchPosition;
-	uint8_t shoot_state;
+    float Auto_YawAngle;        // yaw 编码器目标位置(计数), 由下发弧度偏差换算
+    float Auto_PitchPosition;   // 伸缩编码器目标位置(计数), 由下发毫米值换算
+	uint8_t shoot_state;        // 开火许可: 0 禁止, 1 允许
 	uint8_t modelFlag;	   // 比赛、检录模式
 	uint8_t reset_Flag;	   // 复位标志
 	uint8_t Check_In_Flag; // 检录开关

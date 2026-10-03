@@ -7,6 +7,8 @@
 #include "tim.h"
 #include "Reload.h"
 #include "DT7.h"
+#include "Draw.h"
+#include "Protocol_UpperComputer.h"
 
 typedef enum
 {

@@ -2,6 +2,7 @@
 #include "DT7.h"
 #include "Protocol_UpperComputer.h"
 
+
 /* ================================================================
  * Yaw轴高级PID实例定义 (在 pid.h 中已 extern 声明)
  * ================================================================ */
@@ -73,6 +74,10 @@ pid_advanced_t M2006s_PitchIPID;       // Pitch 速度环(内环): 速度 -> 电
 #define AIM_PITCH_SPD_MAXOUT      ((float)M2006_MaxOutput)  /* 内环输出限幅 = 电流上限 */
 #define AIM_PITCH_SPD_INTLIMIT    5000.0f
 
+#define AIM_YAW_REACH_ERR       10.0f   /* Yaw 位置环目标角误差死区(刻度) */
+#define AIM_PITCH_REACH_ERR   10.0f   /* Pitch 位置环目标角误差死区(刻度) */
+
+
 void Aiming_Init(void)
 {
     M6020_Fun.M6020_Reset(&M6020s_Yaw); // 复位Yaw电机
@@ -122,12 +127,10 @@ void Aiming_Yaw(void)
     if (yaw_inc < -AIM_YAW_MAX_TARGET_INC) yaw_inc = -AIM_YAW_MAX_TARGET_INC;
     yaw_target += yaw_inc;
 
-    // 若要"给定较大编码值"的多圈任务, 在此直接覆盖目标角即可, 例如:
-    //yaw_target = 94576.0f;   /* 3 圈 = 3 * 8192 */
     // 上位机有效数据(第一帧CRC通过0xCD)到达前, 保持上电锁定当前位置, 避免跳零
     // if (UpperCom_DataValid)
     // {
-    //     yaw_target = ControlMes.Auto_YawAngle;
+    //     yaw_target = M6020s_Yaw.totalAngle + ControlMes.Auto_YawAngle;
     // }
     M6020s_Yaw.targetAngle = (int32_t)yaw_target;
 
@@ -199,4 +202,18 @@ void Aiming_Pitch(void)
     // 打包电流并发送 (Pitch电机ESC ID=7 -> 0x1FF 控制帧第3槽位 iq3, 已改挂 CAN1)
     M2006_FUN.M2006_setCurrent(0, 0, M2006_Array[Dial_Motor].outCurrent, 0, CAN1_0x1ff_Tx_Data);
     CAN_SendData(CAN_SendHandle, &hcan1, CAN_ID_STD, M2006_SENDID, CAN1_0x1ff_Tx_Data);
+}
+
+uint8_t IsAmingDone(void){
+    /* Yaw到位判定: |targetAngle - totalAngle| <= 死区 */
+    int32_t yaw_err = M6020s_Yaw.targetAngle - M6020s_Yaw.totalAngle;
+    if (yaw_err < 0) yaw_err = -yaw_err;
+    uint8_t yaw_done = (uint8_t)(yaw_err <= AIM_YAW_REACH_ERR);
+
+    /* Pitch到位判定: |targetAngle - totalAngle| <= 死区 */
+    int32_t pitch_err = M2006_Array[Dial_Motor].targetAngle - M2006_Array[Dial_Motor].totalAngle;
+    if (pitch_err < 0) pitch_err = -pitch_err;
+    uint8_t pitch_done = (uint8_t)(pitch_err <= AIM_PITCH_REACH_ERR);
+
+    return (yaw_done && pitch_done);
 }

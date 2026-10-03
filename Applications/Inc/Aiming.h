@@ -16,5 +16,6 @@
 void Aiming_Init(void);
 void Aiming_Yaw(void);
 void Aiming_Pitch(void);
+uint8_t IsAmingDone(void);
 
 #endif
