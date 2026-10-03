@@ -21,6 +21,7 @@ void Reload_Rotate_Step(void);
 void G6220_To_Zero(void);
 uint8_t Reload_Reached(void);
 uint32_t ReloadServoChannel(uint16_t order);   /* 换弹序号 -> TIM1 通道映射 */
+uint32_t ReloadServoAngle(uint16_t order);
 uint32_t ReloadEleGPIO(uint16_t order);
 extern uint8_t Reload_Done;   /* 1 = 换弹完成 */
 
@@ -29,7 +30,9 @@ typedef enum
 {
     RELOAD_IDLE = 0,
     RELOAD_MOVE,      /* 目标已下发, 等电机走到位 */
-    RELOAD_WAIT,      /* 舵机推出后等待 */
+    RELOAD_SERVO,     
+    RELOAD_SERVO_MOVE,
+    RELOAD_WAIT,      /* 舵机回位后等待 */
     RELOAD_TO_ZERO,   /* 整圈走完后: 缓慢斜坡反转回零点 */
 } ReloadPhase_t;
 

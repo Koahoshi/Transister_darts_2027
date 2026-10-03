@@ -3,10 +3,14 @@
 #include "Draw.h"
 
 /* 换弹测试参数 (后续接真实换弹状态机时替换) */
-#define RELOAD_SERVO_IDLE_ANGLE  120     /* 待机角度 */
-#define SERVO_RELOAD_ANGLE       60    /* 换弹舵机角度 */
-#define RELOAD_SERVO_WAIT_MS     1000  /* 换弹舵机停留时间 (非阻塞) */
-#define RELOAD_STEP_DEG   1.05f    /* MIT 位置目标 (弧度) */
+#define RELOAD_SERVO1_IDLE_ANGLE  125     
+#define RELOAD_SERVO2_IDLE_ANGLE  120  
+#define RELOAD_SERVO3_IDLE_ANGLE  115     
+#define SERVO_RELOAD_ANGLE       20    /* 换弹舵机角度 */
+#define RELOAD_G6220_WAIT_MS     1500  
+#define RELOAD_SERVO_WAIT_MS     1000  
+#define RELOAD_SERVO_MOVE_MS     500  
+#define RELOAD_STEP_DEG   1.047f    /* MIT 位置目标 (弧度) */
 #define RELOAD_KP         0.7f     /* MIT 位置增益 (范围 0~500) */
 #define RELOAD_KD         0.1f     /* MIT 速度阻尼 (范围 0~5) */
 #define RELOAD_TO_ZERO_KP 0.5f
@@ -36,9 +40,9 @@ void Gimbal_Init(void)
   
     reload_target_pos = 0.0f;
     G6220_Set_Rate();
-    ServoSetAngle(&htim1, TIM_CHANNEL_1, RELOAD_SERVO_IDLE_ANGLE);
-    ServoSetAngle(&htim1, TIM_CHANNEL_2, RELOAD_SERVO_IDLE_ANGLE);
-    ServoSetAngle(&htim1, TIM_CHANNEL_3, RELOAD_SERVO_IDLE_ANGLE);
+    ServoSetAngle(&htim1, TIM_CHANNEL_1, RELOAD_SERVO1_IDLE_ANGLE);
+    ServoSetAngle(&htim1, TIM_CHANNEL_2, RELOAD_SERVO2_IDLE_ANGLE);
+    ServoSetAngle(&htim1, TIM_CHANNEL_3, RELOAD_SERVO3_IDLE_ANGLE);
     ServoSetAngle(&htim1, TIM_CHANNEL_4, 0);
     HAL_GPIO_WritePin(GPIOB, GPIO_PIN_12, GPIO_PIN_SET);
     HAL_GPIO_WritePin(GPIOB, GPIO_PIN_13, GPIO_PIN_SET);
@@ -69,7 +73,15 @@ uint32_t ReloadServoChannel(uint16_t order)
     default: return TIM_CHANNEL_1;
     }
 }
-
+uint32_t ReloadServoAngle(uint16_t order){
+    switch (order)
+    {
+    case 1:  return RELOAD_SERVO1_IDLE_ANGLE;
+    case 2:  return RELOAD_SERVO2_IDLE_ANGLE;
+    case 3:  return RELOAD_SERVO3_IDLE_ANGLE;
+    default: return RELOAD_SERVO1_IDLE_ANGLE;
+    }
+}
 uint32_t ReloadEleGPIO(uint16_t order){
     switch (order)
     {
@@ -123,17 +135,34 @@ void Reload(void)
     case RELOAD_MOVE:
         if (Reload_Reached())
         {
-            //ServoSetAngle(&htim1, ReloadServoChannel(Servo_order), SERVO_RELOAD_ANGLE);
-            HAL_GPIO_TogglePin(GPIOB, ReloadEleGPIO(Ele_order));
             reload_tick  = HAL_GetTick();
+            reload_phase = RELOAD_SERVO_MOVE;   /* 舵机推出 */
+        }
+        break;
+
+    case RELOAD_SERVO_MOVE:
+
+        if ((HAL_GetTick() - reload_tick) >= RELOAD_SERVO_MOVE_MS)
+        {
+            ServoSetAngle(&htim1, ReloadServoChannel(Servo_order),
+                      ReloadServoAngle(Servo_order) - SERVO_RELOAD_ANGLE);
+            reload_phase = RELOAD_SERVO;
+        }
+        break;
+
+    case RELOAD_SERVO:
+        if ((HAL_GetTick() - reload_tick) >= RELOAD_SERVO_WAIT_MS)
+        {
+            HAL_GPIO_TogglePin(GPIOB, ReloadEleGPIO(Ele_order));
+            ServoSetAngle(&htim1, ReloadServoChannel(Servo_order), ReloadServoAngle(Servo_order));
             reload_phase = RELOAD_WAIT;
         }
         break;
 
     case RELOAD_WAIT:
-        if ((HAL_GetTick() - reload_tick) >= RELOAD_SERVO_WAIT_MS)
+        if ((HAL_GetTick() - reload_tick) >= RELOAD_G6220_WAIT_MS)
         {
-            //ServoSetAngle(&htim1, ReloadServoChannel(Servo_order), RELOAD_SERVO_IDLE_ANGLE);
+            
 
             Servo_order++;
             Ele_order++;
@@ -144,7 +173,6 @@ void Reload(void)
 
             if (Servo_order > 3)
             {
-                /* 整圈走完: 切回零软增益, 交给斜坡阶段缓慢反转 300° (先不置 Done) */
                 Servo_order = 1;
                 G6220s_Row.outKp = RELOAD_TO_ZERO_KP;
                 G6220s_Row.outKd = RELOAD_TO_ZERO_KD;
@@ -155,7 +183,7 @@ void Reload(void)
                 G6220s_Row.outKp = RELOAD_KP;
                 G6220s_Row.outKd = RELOAD_KD;
                 Reload_Rotate_Step();
-                Reload_Done  = 1;   /* 换弹完成 */
+                Reload_Done  = 1;   
                 reload_phase = RELOAD_IDLE;
             }
         }
@@ -168,7 +196,7 @@ void Reload(void)
         {
             G6220_To_Zero();          /* 精确落到 0 */
             G6220_Set_Rate();         /* 恢复换弹那套增益 */
-            Reload_Done  = 1;         /* 回零完成, 换弹才算完成 */
+            Reload_Done  = 1;         
             reload_phase = RELOAD_IDLE;
         }
         else

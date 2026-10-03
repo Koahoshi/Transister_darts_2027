@@ -158,10 +158,10 @@ void G6220_Save_Pos_Zero(void)
  */
 void G6220_getInfo(Can_Export_Data_t RxMessage)
 {
-    /* ---- 从 data[1] 提取电机 ID 和状态  ---- */
-    uint8_t motor_id = RxMessage.CANx_Export_RxMessage[1] & 0x0F;   /* data[1] bit[3:0] */
-    uint8_t state    = RxMessage.CANx_Export_RxMessage[1] >> 4;      /* data[1] bit[7:4] */
-    uint8_t mst_id   = RxMessage.CANx_Export_RxMessage[0];           /* data[0] = MST_ID */
+    /* ---- 从 data[0] 提取电机 ID 和状态 (高4位状态 / 低4位ID) ---- */
+    uint8_t motor_id = RxMessage.CANx_Export_RxMessage[0] & 0x0F;   /* data[0] bit[3:0] */
+    uint8_t state    = RxMessage.CANx_Export_RxMessage[0] >> 4;      /* data[0] bit[7:4] */
+    uint8_t mst_id   = (uint8_t)RxMessage.CAN_RxHeader.StdId;        /* Master ID = 帧仲裁ID, 不是数据字节 */
 
     /* 根据电机 ID 确定数组索引 */
     int32_t index = (int32_t)motor_id - G6220_MOTOR1_ID;
@@ -178,25 +178,25 @@ void G6220_getInfo(Can_Export_Data_t RxMessage)
     G6220_Array[index]->state    = state;
     G6220_Array[index]->motor_id = motor_id;
 
-    /* ---- 解析 16 位位置: data[2:3]  ---- */
+    /* ---- 解析 16 位位置: data[1:2]  ---- */
     G6220_Array[index]->angleInit = (uint16_t)(
-        (RxMessage.CANx_Export_RxMessage[2] << 8) |
-         RxMessage.CANx_Export_RxMessage[3]);
+        (RxMessage.CANx_Export_RxMessage[1] << 8) |
+         RxMessage.CANx_Export_RxMessage[2]);
 
-    /* ---- 解析 12 位速度: data[4] + data[5]低4位 ---- */
+    /* ---- 解析 12 位速度: data[3] + data[4]高4位 ---- */
 
     G6220_Array[index]->speedInit = (uint16_t)(
-        (RxMessage.CANx_Export_RxMessage[4] << 4) |
-        (RxMessage.CANx_Export_RxMessage[5] & 0x0F));
+        (RxMessage.CANx_Export_RxMessage[3] << 4) |
+        (RxMessage.CANx_Export_RxMessage[4] >> 4));
 
-    /* ---- 解析 12 位力矩: data[5]高4位 + data[6] ---- */
+    /* ---- 解析 12 位力矩: data[4]低4位 + data[5] ---- */
     G6220_Array[index]->torqueInit = (uint16_t)(
-        ((RxMessage.CANx_Export_RxMessage[5] & 0xF0) << 4) |
-         RxMessage.CANx_Export_RxMessage[6]);
+        ((RxMessage.CANx_Export_RxMessage[4] & 0x0F) << 8) |
+         RxMessage.CANx_Export_RxMessage[5]);
 
-    /* ---- 解析温度: data[7] = T_MOS ---- */
+    /* ---- 解析温度: data[6] = T_MOS ---- */
 
-    G6220_Array[index]->temperatureMOS = RxMessage.CANx_Export_RxMessage[7];
+    G6220_Array[index]->temperatureMOS = RxMessage.CANx_Export_RxMessage[6];
 
     /* ---- 映射到物理值 (使用 G6220 参数范围) ---- */
     G6220_Array[index]->realAngle = uint_to_float(
