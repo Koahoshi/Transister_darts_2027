@@ -30,8 +30,9 @@ typedef enum
 {
     RELOAD_IDLE = 0,
     RELOAD_MOVE,      /* 目标已下发, 等电机走到位 */
-    RELOAD_SERVO,     
     RELOAD_SERVO_MOVE,
+    RELOAD_ELE,
+    RELOAD_SERVO_BACK,     
     RELOAD_WAIT,      /* 舵机回位后等待 */
     RELOAD_TO_ZERO,   /* 整圈走完后: 缓慢斜坡反转回零点 */
 } ReloadPhase_t;

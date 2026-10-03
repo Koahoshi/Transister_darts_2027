@@ -9,6 +9,7 @@
 #define SERVO_RELOAD_ANGLE       20    /* 换弹舵机角度 */
 #define RELOAD_G6220_WAIT_MS     1500  
 #define RELOAD_SERVO_WAIT_MS     1000  
+#define RELOAD_ELE_DOWN_MS       800   
 #define RELOAD_SERVO_MOVE_MS     500  
 #define RELOAD_STEP_DEG   1.047f    /* MIT 位置目标 (弧度) */
 #define RELOAD_KP         0.7f     /* MIT 位置增益 (范围 0~500) */
@@ -25,12 +26,18 @@
 
 #define RELOAD_REACH_ERR 0.05f/* 到位判断误差 (弧度) */
 
+/* 前三次换弹每次正转 120° (2 步 × 60°), 三次共 360°;
+ * 第四次不换槽, 反转 360° 回零, 到位后再拉一次弓。 */
+#define RELOAD_ADVANCE_TIMES  3
+
 uint16_t Servo_order = 1;
 uint16_t Ele_order = 1;
 uint8_t  Reload_Done = 0;
 static ReloadPhase_t reload_phase = RELOAD_IDLE;
 static uint32_t      reload_tick  = 0;
 static float         reload_target_pos = 0.0f;  /* 累计目标位置 (rad), 相对上电零点 */
+static uint8_t       reload_times     = 0;      /* 已完成的换弹次数 (0..RELOAD_ADVANCE_TIMES) */
+static uint8_t       reload_zeroDrawn = 0;      /* 反转回零后是否已请求拉弓 */
 /**
  * @brief 换弹机构初始化: 使能 6220 电机, 舵机回待机角
  */
@@ -125,10 +132,23 @@ void Reload(void)
     {
     case RELOAD_IDLE:
         if (draw_phase == DRAW_RESET && !Reload_Done)   /* 拉弓到位, 开始换弹 */
-        //if (!Reload_Done)
         {
-            Reload_Rotate_Step();          
-            reload_phase = RELOAD_MOVE;    
+            if (reload_times < RELOAD_ADVANCE_TIMES)
+            {
+                /* 前三次: 正转第一步 (+60°), 本次换弹共两步 = 120° */
+                G6220s_Row.outKp = RELOAD_KP;
+                G6220s_Row.outKd = RELOAD_KD;
+                Reload_Rotate_Step();
+                reload_phase = RELOAD_MOVE;
+            }
+            else
+            {
+                /* 第四次: 不换槽, 直接反转 360° 回零 */
+                G6220s_Row.outKp = RELOAD_TO_ZERO_KP;
+                G6220s_Row.outKd = RELOAD_TO_ZERO_KD;
+                reload_zeroDrawn = 0;
+                reload_phase     = RELOAD_TO_ZERO;
+            }
         }
         break;
 
@@ -146,14 +166,19 @@ void Reload(void)
         {
             ServoSetAngle(&htim1, ReloadServoChannel(Servo_order),
                       ReloadServoAngle(Servo_order) - SERVO_RELOAD_ANGLE);
-            reload_phase = RELOAD_SERVO;
+            reload_phase = RELOAD_ELE;
         }
         break;
-
-    case RELOAD_SERVO:
-        if ((HAL_GetTick() - reload_tick) >= RELOAD_SERVO_WAIT_MS)
+    case RELOAD_ELE:
+        if ((HAL_GetTick() - reload_tick) >= RELOAD_ELE_DOWN_MS)
         {
             HAL_GPIO_TogglePin(GPIOB, ReloadEleGPIO(Ele_order));
+            reload_phase = RELOAD_SERVO_BACK;
+        }
+        break;
+    case RELOAD_SERVO_BACK:
+        if ((HAL_GetTick() - reload_tick) >= RELOAD_SERVO_WAIT_MS)
+        {
             ServoSetAngle(&htim1, ReloadServoChannel(Servo_order), ReloadServoAngle(Servo_order));
             reload_phase = RELOAD_WAIT;
         }
@@ -162,46 +187,51 @@ void Reload(void)
     case RELOAD_WAIT:
         if ((HAL_GetTick() - reload_tick) >= RELOAD_G6220_WAIT_MS)
         {
-            
-
+            reload_times++;                    /* 本次换弹动作完成 */
             Servo_order++;
             Ele_order++;
             if (Ele_order > 3)
             {
                 Ele_order = 1;
             }
-
             if (Servo_order > 3)
             {
                 Servo_order = 1;
-                G6220s_Row.outKp = RELOAD_TO_ZERO_KP;
-                G6220s_Row.outKd = RELOAD_TO_ZERO_KD;
-                reload_phase = RELOAD_TO_ZERO;
             }
-            else
-            {
-                G6220s_Row.outKp = RELOAD_KP;
-                G6220s_Row.outKd = RELOAD_KD;
-                Reload_Rotate_Step();
-                Reload_Done  = 1;   
-                reload_phase = RELOAD_IDLE;
-            }
+
+            /* 前三次: 再正转一步 (+60°), 本次换弹合计 120° */
+            G6220s_Row.outKp = RELOAD_KP;
+            G6220s_Row.outKd = RELOAD_KD;
+            Reload_Rotate_Step();
+            Reload_Done  = 1;
+            reload_phase = RELOAD_IDLE;
         }
         break;
 
     case RELOAD_TO_ZERO:
-        /* 斜坡逼近零点: 目标每周期只降一点, 速度由 RELOAD_TO_ZERO_SPEED 决定 */
-        reload_target_pos -= RELOAD_TO_ZERO_STEP;
-        if (reload_target_pos <= 0.0f)
+        if (!reload_zeroDrawn)
         {
+            /* 斜坡逼近零点: 目标每周期只降一点, 速度由 RELOAD_TO_ZERO_SPEED 决定 */
+            reload_target_pos -= RELOAD_TO_ZERO_STEP;
+            if (reload_target_pos > 0.0f)
+            {
+                G6220s_Row.outPosition = reload_target_pos;
+                break;
+            }
+
             G6220_To_Zero();          /* 精确落到 0 */
             G6220_Set_Rate();         /* 恢复换弹那套增益 */
-            Reload_Done  = 1;         
-            reload_phase = RELOAD_IDLE;
+            Draw_RequestOnce();       /* 反转到位, 拉一次弓 */
+            reload_zeroDrawn = 1;
         }
-        else
+        else if (Draw_Done)           
         {
-            G6220s_Row.outPosition = reload_target_pos;
+            reload_times = 0;         /* 一个完整周期结束, 下次重新从"前三次"开始 */
+            Reload_Done  = 1;
+            HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_12);
+            HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_13);
+            HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_14);
+            reload_phase = RELOAD_IDLE;
         }
         break;
     }

@@ -7,6 +7,7 @@
 void Draw(void);
 void Draw_SetZero(void);
 void Draw_Init(void);
+void Draw_RequestOnce(void); 
 uint8_t Draw_Reached(M3508s_t *motor);
 int16_t Draw_CascadeCtrl(M3508s_t *motor, uint8_t index);
 

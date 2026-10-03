@@ -43,11 +43,12 @@ void Robot_Control(void const *argument)
         /* 上电先标零: 两电机撞平行板找零点, 完成后才进入正常拉弓/发射 */
         if (!Draw_ZeroDone)
         {
-            Draw_SetZero();   /* 自行写入两电机 outCurrent 并检测撞板 */
+            Draw_SetZero();   
         }
         else
         {
             Shoot();
+            Draw();   /* 拉弓状态机: 上电自动拉弓一次 + 发射流程里推进 */
             M3508_Array[Draw_Left].outCurrent  = Draw_CascadeCtrl(&M3508_Array[Draw_Left],  Draw_Left);
             M3508_Array[Draw_Right].outCurrent = Draw_CascadeCtrl(&M3508_Array[Draw_Right], Draw_Right);
         }

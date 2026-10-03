@@ -30,9 +30,9 @@
 #define DRAW_POS_KI          0.0f
 #define DRAW_POS_KD          1.0f
 #define DRAW_POS_KF          0.0f
-#define DRAW_POS_MAXOUT      2500.0f                /* 外环输出硬限幅 = 目标速度上限 (RPM) */
+#define DRAW_POS_MAXOUT      3000.0f                /* 外环输出硬限幅 = 目标速度上限 (RPM) */
 #define DRAW_POS_INTLIMIT    400.0f                /* 外环积分限幅 (RPM) */
-#define DRAW_SPD_LIMIT       2500.0f                /* 期望最大转速限幅 (RPM) */
+#define DRAW_SPD_LIMIT       3000.0f                /* 期望最大转速限幅 (RPM) */
 
 /* --- 内环: 速度环 (RPM -> 电流) --- */
 #define DRAW_SPD_KP          10.0f
@@ -74,6 +74,7 @@ static uint32_t       Draw_ZeroTick = 0;          /* 标零起始时刻 (首次�
 DrawPhase_t draw_phase    = DRAW_IDLE;
 uint8_t     Draw_Done     = 0;
 uint8_t     Draw_ZeroDone = 0;
+static uint8_t Draw_PowerOnReq = 1;   /* 上电标零完成后自动拉弓一次 */
 
 /**
  * @brief 上电标零 (非阻塞, 需周期调用, 完成前不要跑正常拉弓)
@@ -188,6 +189,17 @@ void Draw_Init(void)
 }
 
 /**
+ * @brief 请求再拉一次弓 (供换弹流程在反转回零到位后调用)
+ * @note  清 Draw_Done 并置请求标志, Draw() 会在 DRAW_IDLE 启动一轮完整拉弓,
+ *        复位完成后重新置 Draw_Done=1 —— 调用方用 Draw_Done 判定是否结束。
+ */
+void Draw_RequestOnce(void)
+{
+    Draw_Done       = 0;
+    Draw_PowerOnReq = 1;
+}
+
+/**
  * @brief 有效位置: 相对标零零点的角度 (totalAngle 为绝对累计角)
  */
 static int32_t Draw_GetPos(const M3508s_t *motor)
@@ -243,8 +255,9 @@ void Draw(void)
     switch (draw_phase)
     {
     case DRAW_IDLE:
-        if (Shoot_State == 0 && !Draw_Done)   /* 收到拉弓请求 */
+        if ((Shoot_State == 0 || Draw_PowerOnReq) && !Draw_Done)   /* 上电自动拉弓一次 或 收到拉弓请求 */
         {
+            Draw_PowerOnReq = 0;   /* 上电自动拉弓只触发一次, 之后靠 Shoot_State */
             /* 清 PID 积分/微分残留, 避免新周期起步冲击 */
             for (int i = 0; i < TotalNum; i++)
             {
