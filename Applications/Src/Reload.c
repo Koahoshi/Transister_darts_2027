@@ -122,18 +122,16 @@ void G6220_To_Zero(void)
 /**
  * @brief 换弹流程 (非阻塞, 需周期调用)
  *
- * @note  调试阶段屏蔽了拉弓(Draw): Shoot() 进入换弹阶段即开始换弹,
- *        当前舵机推出 -> 停留 RELOAD_SERVO_WAIT_MS -> 回位 -> 推进换弹序号。
- *        完成后置 Reload_Done=1, 由 Shoot() 单独判定就绪。
+ * @note  拉弓到位 (draw_phase == DRAW_RESET) 时开始换弹: 当前舵机推出 -> 停留
+ *        RELOAD_SERVO_WAIT_MS -> 回位 -> 推进换弹序号。
+ *        完成后置 Reload_Done=1, 由 Shoot() 与 Draw_Done 一起判定就绪。
  */
 void Reload(void)
 {
     switch (reload_phase)
     {
     case RELOAD_IDLE:
-        /* 调试换弹: 不再等拉弓到位(draw_phase==DRAW_RESET), Shoot() 进入换弹阶段即开始 */
-        //if (draw_phase == DRAW_RESET && !Reload_Done)   /* 拉弓到位, 开始换弹 */
-        if (!Reload_Done)
+        if (draw_phase == DRAW_RESET && !Reload_Done)   /* 拉弓到位, 开始换弹 */
         {
             if (reload_times < RELOAD_ADVANCE_TIMES)
             {
@@ -223,12 +221,10 @@ void Reload(void)
 
             G6220_To_Zero();          /* 精确落到 0 */
             G6220_Set_Rate();         /* 恢复换弹那套增益 */
-            //Draw_RequestOnce();     /* 调试换弹: 反转到位不再拉弓 */
+            Draw_RequestOnce();       /* 反转到位, 拉一次弓 */
             reload_zeroDrawn = 1;
         }
-        /* 调试换弹: 原等 Draw_Done(拉弓完成), 改为等电机真正回到零点 */
-        else if (Reload_Reached())
-        //else if (Draw_Done)
+        else if (Draw_Done)
         {
             reload_times = 0;         /* 一个完整周期结束, 下次重新从"前三次"开始 */
             Reload_Done  = 1;

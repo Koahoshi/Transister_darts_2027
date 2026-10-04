@@ -27,7 +27,7 @@ void Shoot(void)
             if (Shoot_State == 1)
             {
                 ServoSetAngle(&htim1, TIM_CHANNEL_4, SHOOT_SERVO_FIRE_ANGLE);
-                //Draw_Done   = 0;             /* 调试换弹: 不再等拉弓完成 */
+                Draw_Done   = 0;               /* 新一轮: 清除完成标志 */
                 Reload_Done = 0;
                 shoot_tick  = HAL_GetTick();
                 shoot_phase = SHOOT_HOLD;
@@ -46,8 +46,8 @@ void Shoot(void)
         break;
 
     case SHOOT_DRAW_BACK:
-        /* 调试换弹: 拉弓已屏蔽, 不等待 draw_phase, 本状态直接跳过 */
-        //if (draw_phase == DRAW_RESET)    /* 拉弓完成, 换弹 + 复位并行 */
+        /* Draw() 状态机由 Robot_Control 统一周期调用, 这里只读 draw_phase */
+        if (draw_phase == DRAW_RESET)      /* 拉弓完成, 换弹 + 复位并行 */
         {
 
             shoot_phase = SHOOT_RELOADING;
@@ -56,9 +56,9 @@ void Shoot(void)
 
     case SHOOT_RELOADING:
         Reload();
-        //if (Reload_Done && Draw_Done)
+        if (Reload_Done && Draw_Done)
         //if (Draw_Done)
-        if (Reload_Done)                   /* 调试换弹: 只等换弹完成 */
+        //if (Reload_Done)
         {
             
             Shoot_State = 1;               /* 恢复就绪 */

@@ -40,19 +40,18 @@ void Robot_Control(void const *argument)
          uint8_t data1[8], data2[8];
 
 
-        /* ==== 调试换弹机构: 上电标零与拉弓(Draw)暂时屏蔽 ==== */
-        //if (!Draw_ZeroDone)
-        //{
-        //    Draw_SetZero();
-        //}
-        //else
+        /* 上电先标零: 两电机撞平行板找零点, 完成后才进入正常拉弓/发射 */
+        if (!Draw_ZeroDone)
+        {
+            Draw_SetZero();
+        }
+        else
         {
             Shoot();
-            //Draw();   /* 拉弓状态机: 上电自动拉弓一次 + 发射流程里推进 */
-            //M3508_Array[Draw_Left].outCurrent  = Draw_CascadeCtrl(&M3508_Array[Draw_Left],  Draw_Left);
-            //M3508_Array[Draw_Right].outCurrent = Draw_CascadeCtrl(&M3508_Array[Draw_Right], Draw_Right);
+            Draw();   /* 拉弓状态机: 上电自动拉弓一次 + 发射流程里推进 */
+            M3508_Array[Draw_Left].outCurrent  = Draw_CascadeCtrl(&M3508_Array[Draw_Left],  Draw_Left);
+            M3508_Array[Draw_Right].outCurrent = Draw_CascadeCtrl(&M3508_Array[Draw_Right], Draw_Right);
         }
-        /* 拉弓电机仍按 outCurrent(保持 0) 下发, 不参与本轮调试 */
         //G6220_Debug();
 
         G6220_setParameter(G6220s_Row.outPosition, G6220s_Row.outSpeed, G6220s_Row.outKp, G6220s_Row.outKd, G6220s_Row.outTorque, data2);
