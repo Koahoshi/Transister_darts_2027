@@ -22,7 +22,7 @@ void Shoot(void)
     {
     case SHOOT_IDLE:
         /* 上升沿触发: s1 从非上挡跳到上挡的那一帧才发射, 按住不连发 */
-        if (RC_CtrlData.rc.s1 == RC_SW_UP && last_s1 != RC_SW_UP)
+        if (RC_CtrlData.rc.s1 == RC_SW_UP && last_s1 != RC_SW_UP && ControlMes.shoot_state == 1)
         {
             if (Shoot_State == 1)
             {

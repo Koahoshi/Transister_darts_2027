@@ -36,8 +36,7 @@ extern USBD_HandleTypeDef hUsbDeviceFS;
 
 
 /* 帧字段偏移与长度(与 DartMcuProtocol.hpp 对齐) */
-#define UpperCom_Version       0x03u
-#define UpperCom_Payload_Size  20u
+/* UpperCom_Version / UpperCom_Payload_Size 在 Protocol_UpperComputer.h 里定义 */
 #define UpperCom_CRC_Size      24u   /* 参与 CRC8 的字节数：偏移 0..23 */
 #define UpperCom_Off_Fire      4u    /* 开火许可 int32_t 起始偏移 */
 #define UpperCom_Off_Yaw       8u    /* yaw 角度偏差 double 起始偏移 */

@@ -23,8 +23,11 @@ void UpperCom_To_Up(void);   // 按周期回传 9 字节状态帧(is_stationary 
 float Yaw_Rad_To_Position(float Rad);
 
 
-// 25 字节命令帧长度, 与 DartMcuProtocol.hpp 的 kFrameSize 一致
-#define UpperCom_MAX_BUF 25
+// 命令帧常量, 与 DartMcuProtocol.hpp 的 kFrameSize/kVersion/kPayloadSize 一致
+// (USB 接收层做分包重组时也要用, 所以放在头文件)
+#define UpperCom_MAX_BUF       25    // 命令帧总长
+#define UpperCom_Version       0x03u // 帧内偏移 2: 协议版本
+#define UpperCom_Payload_Size  20u   // 帧内偏移 3: 有效载荷长度
 
 
 

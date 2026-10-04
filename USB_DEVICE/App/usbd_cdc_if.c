@@ -34,8 +34,14 @@
 /* USER CODE BEGIN PV */
 /* Private variables ---------------------------------------------------------*/
 
-/* 上位机帧转发缓冲(长度与队列项大小 UpperCom_MAX_BUF=25 一致, 清零尾部防陈旧字节) */
+/* 上位机帧转发缓冲(长度与队列项大小 UpperCom_MAX_BUF=25 一致) */
 static uint8_t UpperCom_RxFrame[UpperCom_MAX_BUF];
+
+/* 字节流暂存: USB 回调是"一次给一段字节", 与帧边界无关。
+ * 需要容纳 上一帧残留(<25B) + 单次回调最多一包(USB FS bulk 上限 64B), 128 足够。 */
+#define UPPERCOM_STREAM_BUF 128
+static uint8_t  UpperCom_Stream[UPPERCOM_STREAM_BUF];
+static uint16_t UpperCom_StreamLen = 0;
 
 /* USER CODE END PV */
 
@@ -133,7 +139,10 @@ static int8_t CDC_Receive_FS(uint8_t* pbuf, uint32_t *Len);
 static int8_t CDC_TransmitCplt_FS(uint8_t *pbuf, uint32_t *Len, uint8_t epnum);
 
 /* USER CODE BEGIN PRIVATE_FUNCTIONS_DECLARATION */
-
+/* 上位机字节流 -> 完整帧的重组(分包/粘包处理), 实现见文件末尾 */
+static uint8_t UpperCom_IsFrameAt(const uint8_t *p);
+static void    UpperCom_ExtractFrames(BaseType_t *woken);
+static void    UpperCom_FeedBytes(const uint8_t *data, uint16_t len);
 /* USER CODE END PRIVATE_FUNCTIONS_DECLARATION */
 
 /**
@@ -266,19 +275,8 @@ static int8_t CDC_Control_FS(uint8_t cmd, uint8_t* pbuf, uint16_t length)
 static int8_t CDC_Receive_FS(uint8_t* Buf, uint32_t *Len)
 {
   /* USER CODE BEGIN 6 */
-  BaseType_t xHigherPriorityTaskWoken = pdFALSE;
-  uint32_t n = *Len;
-
-  if (n > UpperCom_MAX_BUF) n = UpperCom_MAX_BUF;
-
-  /* 数据以帧头 0x42 0x52 开头才转发(丢弃空包/非协议数据), 先拷贝再重新挂载避免覆盖 */
-  if (n >= 2 && Buf[0] == 0x42 && Buf[1] == 0x52)
-  {
-    memset(UpperCom_RxFrame, 0, sizeof(UpperCom_RxFrame));
-    memcpy(UpperCom_RxFrame, Buf, n);
-    xQueueSendToBackFromISR(Communicate_ReceivefromPCHandle, UpperCom_RxFrame, &xHigherPriorityTaskWoken);
-  }
-  portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
+  /* 按字节流处理: 不假设一次回调恰好是一帧, 重组交给 UpperCom_FeedBytes */
+  UpperCom_FeedBytes(Buf, (uint16_t)*Len);
 
   USBD_CDC_SetRxBuffer(&hUsbDeviceFS, &Buf[0]);
   USBD_CDC_ReceivePacket(&hUsbDeviceFS);
@@ -335,6 +333,88 @@ static int8_t CDC_TransmitCplt_FS(uint8_t *Buf, uint32_t *Len, uint8_t epnum)
 }
 
 /* USER CODE BEGIN PRIVATE_FUNCTIONS_IMPLEMENTATION */
+
+/**
+  * @brief  判断 p 处是否是一帧完整合法的上位机命令帧
+  * @note   先比帧头/版本/载荷长度这类固定字节(便宜), 再算 CRC(贵)。
+  *         CRC 必须参与判定: 只靠帧头的话, 载荷数据里偶然出现 0x42 0x52
+  *         就会被当成帧边界, 把后面整段流切歪。
+  */
+static uint8_t UpperCom_IsFrameAt(const uint8_t *p)
+{
+  if (p[0] != 0x42 || p[1] != 0x52 ||
+      p[2] != UpperCom_Version || p[3] != UpperCom_Payload_Size)
+    return 0;
+  return Verify_CRC8_Check_Sum((unsigned char *)p, UpperCom_MAX_BUF);
+}
+
+/**
+  * @brief  从暂存区头部开始逐字节找帧, 凑齐且合法的帧入队
+  * @note   凑不满一帧就原样留着, 等后续字节补齐。
+  *         帧不合法的位置只前移一个字节重新对齐(不是跳一整帧),
+  *         这样粘包错位、半路插入垃圾、帧被破坏都能自动重新同步。
+  *         提取完暂存区里只会剩下不足一帧的残留(<25B)。
+  */
+static void UpperCom_ExtractFrames(BaseType_t *woken)
+{
+  uint16_t pos = 0;
+
+  while ((uint16_t)(UpperCom_StreamLen - pos) >= UpperCom_MAX_BUF)
+  {
+    if (UpperCom_IsFrameAt(&UpperCom_Stream[pos]))
+    {
+      memcpy(UpperCom_RxFrame, &UpperCom_Stream[pos], UpperCom_MAX_BUF);
+      xQueueSendToBackFromISR(Communicate_ReceivefromPCHandle, UpperCom_RxFrame, woken);
+      pos = (uint16_t)(pos + UpperCom_MAX_BUF);
+    }
+    else
+    {
+      pos++;   /* 这一字节不是帧头(或帧不合法), 前移重新对齐 */
+    }
+  }
+
+  /* 丢掉已扫描过的字节, 尾部不足一帧的残留留下 */
+  if (pos > 0)
+  {
+    memmove(UpperCom_Stream, UpperCom_Stream + pos, (size_t)(UpperCom_StreamLen - pos));
+    UpperCom_StreamLen = (uint16_t)(UpperCom_StreamLen - pos);
+  }
+}
+
+/**
+  * @brief  把 USB 回调收到的一段字节喂进重组器, 提取出完整帧后入队
+  * @param  data/len 本次回调收到的字节(与帧边界无关)
+  * @note   在 USB 中断里调用。分包(一帧被拆到多次回调)与粘包(一次回调含多帧)
+  *         都在这里消化。按暂存区剩余空间分片喂入, 而不是把超长输入截断丢弃 ——
+  *         USB FS 单包上限 64B 远小于暂存区, 正常用不到分片, 这里只是不留静默丢数据的路。
+  *         队列满时 xQueueSendToBackFromISR 自己丢帧, 不会阻塞中断。
+  */
+static void UpperCom_FeedBytes(const uint8_t *data, uint16_t len)
+{
+  BaseType_t xHigherPriorityTaskWoken = pdFALSE;
+
+  while (len > 0)
+  {
+    uint16_t space = (uint16_t)(UPPERCOM_STREAM_BUF - UpperCom_StreamLen);
+    uint16_t take;
+
+    if (space == 0)   /* 兜底: 提取后残留必然不足一帧, 正常到不了这里 */
+    {
+      UpperCom_StreamLen = 0;
+      space = UPPERCOM_STREAM_BUF;
+    }
+
+    take = (len < space) ? len : space;
+    memcpy(UpperCom_Stream + UpperCom_StreamLen, data, take);
+    UpperCom_StreamLen = (uint16_t)(UpperCom_StreamLen + take);
+    data += take;
+    len  = (uint16_t)(len - take);
+
+    UpperCom_ExtractFrames(&xHigherPriorityTaskWoken);
+  }
+
+  portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
+}
 
 /* USER CODE END PRIVATE_FUNCTIONS_IMPLEMENTATION */
 
