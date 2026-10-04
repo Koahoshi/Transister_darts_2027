@@ -3,7 +3,7 @@
 
 /* 发射舵机 (TIM1 CH4) 参数 */
 #define SHOOT_SERVO_FIRE_ANGLE  60    /* 发射角度 (扳机按下) */
-#define SHOOT_HOLD_MS           500  /* 发射后保持时间 (非阻塞) */
+#define SHOOT_HOLD_MS           1500  /* 发射后保持时间 (非阻塞) */
 
 uint8_t Shoot_State = 1;   /* 1=就绪可发射, 0=换弹中 */
 static ShootPhase_t shoot_phase = SHOOT_IDLE;
@@ -22,12 +22,12 @@ void Shoot(void)
     {
     case SHOOT_IDLE:
         /* 上升沿触发: s1 从非上挡跳到上挡的那一帧才发射, 按住不连发 */
-        if (RC_CtrlData.rc.s1 == RC_SW_UP && last_s1 != RC_SW_UP && ControlMes.shoot_state == 1u)
+        if (RC_CtrlData.rc.s1 == RC_SW_UP && last_s1 != RC_SW_UP)
         {
             if (Shoot_State == 1)
             {
-                //ServoSetAngle(&htim1, TIM_CHANNEL_4, SHOOT_SERVO_FIRE_ANGLE);
-                Draw_Done   = 0;               /* 新一轮: 清除完成标志 */
+                ServoSetAngle(&htim1, TIM_CHANNEL_4, SHOOT_SERVO_FIRE_ANGLE);
+                //Draw_Done   = 0;             /* 调试换弹: 不再等拉弓完成 */
                 Reload_Done = 0;
                 shoot_tick  = HAL_GetTick();
                 shoot_phase = SHOOT_HOLD;
@@ -39,15 +39,15 @@ void Shoot(void)
         if ((HAL_GetTick() - shoot_tick) >= SHOOT_HOLD_MS)
         {
             Shoot_State = 0;               /* 进入拉弓/换弹序列 */
-            //ServoSetAngle(&htim1, TIM_CHANNEL_4, 0);
+            ServoSetAngle(&htim1, TIM_CHANNEL_4, 0);
             shoot_phase = SHOOT_DRAW_BACK;
             
         }
         break;
 
     case SHOOT_DRAW_BACK:
-        /* Draw() 状态机由 Robot_Control 统一周期调用, 这里只读 draw_phase */
-        if (draw_phase == DRAW_RESET)      /* 拉弓完成, 换弹 + 复位并行 */
+        /* 调试换弹: 拉弓已屏蔽, 不等待 draw_phase, 本状态直接跳过 */
+        //if (draw_phase == DRAW_RESET)    /* 拉弓完成, 换弹 + 复位并行 */
         {
 
             shoot_phase = SHOOT_RELOADING;
@@ -56,9 +56,9 @@ void Shoot(void)
 
     case SHOOT_RELOADING:
         Reload();
-        if (Reload_Done && Draw_Done)
-        //if (Draw_Done) 
-        //if (Reload_Done) 
+        //if (Reload_Done && Draw_Done)
+        //if (Draw_Done)
+        if (Reload_Done)                   /* 调试换弹: 只等换弹完成 */
         {
             
             Shoot_State = 1;               /* 恢复就绪 */

@@ -3,17 +3,17 @@
 #include "Draw.h"
 
 /* 换弹测试参数 (后续接真实换弹状态机时替换) */
-#define RELOAD_SERVO1_IDLE_ANGLE  125     
-#define RELOAD_SERVO2_IDLE_ANGLE  120  
-#define RELOAD_SERVO3_IDLE_ANGLE  115     
-#define SERVO_RELOAD_ANGLE       20    /* 换弹舵机角度 */
-#define RELOAD_G6220_WAIT_MS     1500  
-#define RELOAD_SERVO_WAIT_MS     1000  
-#define RELOAD_ELE_DOWN_MS       800   
-#define RELOAD_SERVO_MOVE_MS     500  
-#define RELOAD_STEP_DEG   1.047f    /* MIT 位置目标 (弧度) */
-#define RELOAD_KP         0.7f     /* MIT 位置增益 (范围 0~500) */
-#define RELOAD_KD         0.1f     /* MIT 速度阻尼 (范围 0~5) */
+#define RELOAD_SERVO1_IDLE_ANGLE  128    
+#define RELOAD_SERVO2_IDLE_ANGLE  123
+#define RELOAD_SERVO3_IDLE_ANGLE  123   
+#define SERVO_RELOAD_ANGLE        30   /* 换弹舵机角度 */
+#define RELOAD_G6220_WAIT_MS     2300  
+#define RELOAD_SERVO_WAIT_MS     1800  
+#define RELOAD_ELE_DOWN_MS       1500   
+#define RELOAD_SERVO_MOVE_MS     1000  
+#define RELOAD_STEP_DEG   1.05f    /* MIT 位置目标 (弧度) */
+#define RELOAD_KP         1.0f     /* MIT 位置增益 (范围 0~500) */
+#define RELOAD_KD         0.2f     /* MIT 速度阻尼 (范围 0~5) */
 #define RELOAD_TO_ZERO_KP 0.5f
 #define RELOAD_TO_ZERO_KD 0.1f
 #define RELOAD_FULL_TURN_RAD  6.283185307f  /* 环绕: 一圈 360° = 2π rad */
@@ -122,16 +122,18 @@ void G6220_To_Zero(void)
 /**
  * @brief 换弹流程 (非阻塞, 需周期调用)
  *
- * @note  拉弓到位 (draw_phase == DRAW_RESET) 时开始换弹: 当前舵机推出 -> 停留
- *        RELOAD_SERVO_WAIT_MS -> 回位 -> 推进换弹序号。
- *        完成后置 Reload_Done=1, 由 Shoot() 与 Draw_Done 一起判定就绪。
+ * @note  调试阶段屏蔽了拉弓(Draw): Shoot() 进入换弹阶段即开始换弹,
+ *        当前舵机推出 -> 停留 RELOAD_SERVO_WAIT_MS -> 回位 -> 推进换弹序号。
+ *        完成后置 Reload_Done=1, 由 Shoot() 单独判定就绪。
  */
 void Reload(void)
 {
     switch (reload_phase)
     {
     case RELOAD_IDLE:
-        if (draw_phase == DRAW_RESET && !Reload_Done)   /* 拉弓到位, 开始换弹 */
+        /* 调试换弹: 不再等拉弓到位(draw_phase==DRAW_RESET), Shoot() 进入换弹阶段即开始 */
+        //if (draw_phase == DRAW_RESET && !Reload_Done)   /* 拉弓到位, 开始换弹 */
+        if (!Reload_Done)
         {
             if (reload_times < RELOAD_ADVANCE_TIMES)
             {
@@ -221,10 +223,12 @@ void Reload(void)
 
             G6220_To_Zero();          /* 精确落到 0 */
             G6220_Set_Rate();         /* 恢复换弹那套增益 */
-            Draw_RequestOnce();       /* 反转到位, 拉一次弓 */
+            //Draw_RequestOnce();     /* 调试换弹: 反转到位不再拉弓 */
             reload_zeroDrawn = 1;
         }
-        else if (Draw_Done)           
+        /* 调试换弹: 原等 Draw_Done(拉弓完成), 改为等电机真正回到零点 */
+        else if (Reload_Reached())
+        //else if (Draw_Done)
         {
             reload_times = 0;         /* 一个完整周期结束, 下次重新从"前三次"开始 */
             Reload_Done  = 1;
