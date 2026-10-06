@@ -19,6 +19,10 @@
 #include "Servo.h"
 #include "tim.h"
 #include "BSP_Delay.h"
+#include "DJI_VT13.h"
+#include "Draw.h"
+#include "M3508_Motor.h"
+#include "Collision.h"
 
 void Robot_Control(void const *argument);
 

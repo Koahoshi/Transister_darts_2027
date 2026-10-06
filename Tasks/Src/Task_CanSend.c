@@ -23,9 +23,7 @@ void AllCanSend(void const *argument)
     {
         xQueueReceive(CAN_SendHandle, &Can_Send_Data, portMAX_DELAY);
         
-        if(HAL_CAN_AddTxMessage(Can_Send_Data.Canx, &Can_Send_Data.CAN_TxHeader, Can_Send_Data.CANx_Send_RxMessage, &CAN_Send_MailBox) != HAL_OK)
-        {
-           HAL_GPIO_WritePin(GPIOH, GPIO_PIN_10, GPIO_PIN_SET);
-        }
+        HAL_CAN_AddTxMessage(Can_Send_Data.Canx, &Can_Send_Data.CAN_TxHeader, Can_Send_Data.CANx_Send_RxMessage, &CAN_Send_MailBox);
+        
     }
 }

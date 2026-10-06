@@ -212,6 +212,7 @@ void ALL_Init(void const * argument)
     CAN_IT_Init(&hcan2, Can2_Type);
     delay_init(); // 初始化延时函数
     DT7_Init();
+    Collision_Init();
     vTaskDelete(StartTaskHandle); // 删除启动任务
     taskEXIT_CRITICAL();          // 退出临界区
     osDelay(1);

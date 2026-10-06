@@ -65,6 +65,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     Devices/Src/DJI_VT13.c
     BSP/Src/BSP_Usart.c
     Devices/Src/DT7.c
+    Devices/Src/Collision.c
     Tasks/Src/Task_CommunicateWithPC.c
     Protocol/Src/Protocol_UpperComputer.c
     Protocol/Src/CRC.c
