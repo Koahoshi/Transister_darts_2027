@@ -40,17 +40,17 @@ void Robot_Control(void const *argument)
 
 
         /* 上电先标零: 两电机撞平行板找零点, 完成后才进入正常拉弓/发射 */
-        // if (!Draw_ZeroDone)
-        // {
-        //     Draw_SetZero();
-        // }
-        // else
-        // {
-        //     Shoot();
-        //     Draw();   /* 拉弓状态机: 上电自动拉弓一次 + 发射流程里推进 */
-        //     M3508_Array[Draw_Left].outCurrent  = Draw_CascadeCtrl(&M3508_Array[Draw_Left],  Draw_Left);
-        //     M3508_Array[Draw_Right].outCurrent = Draw_CascadeCtrl(&M3508_Array[Draw_Right], Draw_Right);
-        // }
+        if (!Draw_ZeroDone)
+        {
+            Draw_SetZero();
+        }
+        else
+        {
+            Shoot();
+            Draw();   /* 拉弓状态机: 上电自动拉弓一次 + 发射流程里推进 */
+            M3508_Array[Draw_Left].outCurrent  = Draw_CascadeCtrl(&M3508_Array[Draw_Left],  Draw_Left);
+            M3508_Array[Draw_Right].outCurrent = Draw_CascadeCtrl(&M3508_Array[Draw_Right], Draw_Right);
+        }
         //G6220_Debug();
 
         G6220_setParameter(G6220s_Row.outPosition, G6220s_Row.outSpeed, G6220s_Row.outKp, G6220s_Row.outKd, G6220s_Row.outTorque, data2);
