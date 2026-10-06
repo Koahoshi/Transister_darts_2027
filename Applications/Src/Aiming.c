@@ -114,7 +114,7 @@ void Aiming_Yaw(void)
     // 多圈目标角: 首周期锁定当前 totalAngle 避免上电跳变, 之后由 DT7 ch1 增量累加(不再环绕)
     static float yaw_target = 0.0f;
     static uint8_t yaw_target_inited = 0;
-
+    static float yaw_target_last = 0.0f;
     if (!yaw_target_inited)
     {
         yaw_target = M6020s_Yaw.totalAngle;   // 上电锁定当前位置
@@ -130,7 +130,11 @@ void Aiming_Yaw(void)
     // 上位机有效数据(第一帧CRC通过0xCD)到达前, 保持上电锁定当前位置, 避免跳零
     // if (UpperCom_DataValid)
     // {
+    //     if(ControlMes.Auto_YawAngle != yaw_target_last)
+    //     {
     //     yaw_target = M6020s_Yaw.totalAngle + ControlMes.Auto_YawAngle;
+    //     }
+    //     yaw_target_last = ControlMes.Auto_YawAngle;
     // }
     M6020s_Yaw.targetAngle = (int32_t)yaw_target;
 
@@ -161,7 +165,7 @@ void Aiming_Pitch(void)
     // 多圈目标角: 首周期锁定当前 totalAngle 避免上电跳变, 之后由 DT7 ch3 增量累加(不再环绕)
     static float pitch_target = 0.0f;
     static uint8_t pitch_target_inited = 0;
-
+    static float pitch_target_last = 0.0f;
     if (!pitch_target_inited)
     {
         pitch_target = (float)M2006_Array[Dial_Motor].totalAngle;   // 上电锁定当前位置
@@ -174,12 +178,15 @@ void Aiming_Pitch(void)
     if (pitch_inc < -AIM_PITCH_MAX_TARGET_INC) pitch_inc = -AIM_PITCH_MAX_TARGET_INC;
     pitch_target += pitch_inc;
 
-    // 若要"给定较大编码值"的多圈任务, 在此直接覆盖目标角即可, 例如:
-    //pitch_target = 54576.0f;   /* 3 圈 = 3 * 8192 */
+
     // 上位机有效数据(第一帧CRC通过0xCD)到达前, 保持上电锁定当前位置, 避免跳零
     // if (UpperCom_DataValid)
     // {
+    //     if(ControlMes.Auto_PitchPosition != pitch_target_last)
+    //     {
     //     pitch_target = ControlMes.Auto_PitchPosition;
+    //     }
+    //     pitch_target_last = ControlMes.Auto_PitchPosition;
     // }
     M2006_Array[Dial_Motor].targetAngle = (int32_t)pitch_target;
 
