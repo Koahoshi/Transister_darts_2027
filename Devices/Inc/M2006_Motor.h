@@ -19,15 +19,15 @@
 
 #define M2006_READID_START 0x207
 #define M2006_READID_END 0x207
-#define M2006_DIAL_ID 0x207
+#define M2006_PITCH_ID 0x207
 #define M2006_MaxOutput 10000   // 发送给电机的最大控制值
 #define M2006_ReductionRatio 36 // 电机减速比
 #define M2006_FIRSTANGLE 3800   /* 电机初始位置 */
 
 typedef enum
 {
-    Dial_Motor = 0, // 拨弹电机
-    Total_Num,
+    Pitch_Motor = 0, // Pitch (俯仰) 电机
+    M2006_MOTOR_NUM,
 } M2006_MotorName;
 
 #define M2006_FunGroundInit \
@@ -46,6 +46,7 @@ typedef struct
 
     uint16_t lastAngle; // 上次的角度
     int32_t totalAngle; // 累积总共角度
+    int32_t zeroAngle;  // 上电标零撞开关时记录的总角度, 有效位置 = totalAngle - zeroAngle
     int16_t turnCount;  // 转过的圈数
 
     int16_t outCurrent;      // 输出电流
@@ -64,6 +65,6 @@ typedef struct
 
 void M2006_Init(void);
 extern M2006_FUN_t M2006_FUN;
-extern M2006s_t M2006_Array[Total_Num]; // 四个2006电机的结构体数组
+extern M2006s_t M2006_Array[M2006_MOTOR_NUM]; // M2006 电机结构体数组 (只有 1 个: Pitch)
 
 #endif /* __M2006_MOTOR_H */

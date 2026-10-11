@@ -8,8 +8,8 @@ uint8_t Collision_Flag[COLLISION_NUM];
 
 static const uint16_t Collision_Pin[COLLISION_NUM] =
 {
-    COLLISION_LEFT_PIN,
-    COLLISION_RIGHT_PIN,
+    COLLISION_YAW_PIN,
+    COLLISION_PITCH_PIN,
 };
 
 static uint8_t Collision_DebCnt[COLLISION_NUM];
@@ -21,7 +21,7 @@ void Collision_Init(void)
     __HAL_RCC_GPIOF_CLK_ENABLE();
 
     /* 上拉输入: 模块插好时自己驱动 OUT; 上拉只为断线/没插时不悬空(读到高 = 无碰撞) */
-    gpio.Pin  = COLLISION_LEFT_PIN | COLLISION_RIGHT_PIN;
+    gpio.Pin  = COLLISION_YAW_PIN | COLLISION_PITCH_PIN;
     gpio.Mode = GPIO_MODE_INPUT;
     gpio.Pull = GPIO_PULLUP;
     HAL_GPIO_Init(COLLISION_PORT, &gpio);

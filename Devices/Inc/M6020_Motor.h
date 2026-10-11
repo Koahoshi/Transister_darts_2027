@@ -50,6 +50,7 @@ typedef struct
 
     int16_t turnCount; // 转过的圈数
     float totalAngle;  // 累积总共角度
+    float zeroAngle;   // 上电标零撞开关时记录的总角度, 有效位置 = totalAngle - zeroAngle
 
     int16_t outCurrent; // 输出电流
 

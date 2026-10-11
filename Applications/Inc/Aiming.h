@@ -13,9 +13,15 @@
 #include "M2006_Motor.h"
 #include "pid.h"
 
+extern uint8_t Aiming_ZeroDone;   /* 1 = 两轴上电标零完成 */
+
 void Aiming_Init(void);
+void Aiming_SetZero(void);
 void Aiming_Yaw(void);
 void Aiming_Pitch(void);
+float Yaw_GetPos(void);
+float Pitch_GetPos(void);
+
 uint8_t IsAmingDone(void);
 
 #endif

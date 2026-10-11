@@ -1,5 +1,6 @@
 #include "Aiming.h"
 #include "DT7.h"
+#include "Collision.h"
 #include "Protocol_UpperComputer.h"
 
 
@@ -14,17 +15,40 @@ pid_advanced_t M6020s_Yaw_SpeedPID;  // (备用)
 static One_Kalman_t Yaw_Speed_Kalman;
 
 /* ================================================================
- * Pitch轴高级PID实例定义 (M2006拨弹电机)
+ * Pitch轴高级PID实例定义 (M2006 Pitch 俯仰电机)
  * ================================================================ */
 pid_advanced_t M2006s_PitchOPID;       // Pitch 位置环(外环): 角度 -> 目标速度
 pid_advanced_t M2006s_PitchIPID;       // Pitch 速度环(内环): 速度 -> 电流
+
+/* ================================================================
+ * 上电标零 (Aiming_SetZero) 状态
+ * ================================================================ */
+static pid_advanced_t Yaw_ZeroPID;     // Yaw 标零专用速度环
+static pid_advanced_t Pitch_ZeroPID;   // Pitch 标零专用速度环
+static uint8_t Yaw_ZeroHomed   = 0;    // Yaw 是否已撞到开关
+static uint8_t Pitch_ZeroHomed = 0;    // Pitch 是否已撞到开关
+
+uint8_t Aiming_ZeroDone = 0;           // 1 = 两轴上电标零完成
+
+/**
+ * @brief 有效位置: 相对标零零点的角度 (totalAngle 为绝对累计角)
+ */
+float Yaw_GetPos(void)
+{
+    return M6020s_Yaw.totalAngle - M6020s_Yaw.zeroAngle;
+}
+
+float Pitch_GetPos(void)
+{
+    return (float)M2006_Array[Pitch_Motor].totalAngle - (float)M2006_Array[Pitch_Motor].zeroAngle;
+}
 
 /* ================================================================
  * Yaw 串级双环控制参数
  * ================================================================ */
 #define AIM_YAW_TARGET_ECD      0.0f   /* 上电后要转到的指定编码值(0~8191) */
 #define AIM_YAW_WHEEL_SCALE     0.01f
-     /* 拨轮->目标角度每周期增益(越小越慢) */
+     /* 摇杆->目标角度每周期增益(越小越慢) */
 #define AIM_YAW_MAX_TARGET_INC  80.0f     /* 目标角每周期增量限幅(刻度, ≈300RPM, 防止目标超出电机最大转速) */
 
 /* --- 外环: 位置环 (多圈角度 -> 目标速度) --- */
@@ -77,11 +101,45 @@ pid_advanced_t M2006s_PitchIPID;       // Pitch 速度环(内环): 速度 -> 电
 #define AIM_YAW_REACH_ERR       10.0f   /* Yaw 位置环目标角误差死区(刻度) */
 #define AIM_PITCH_REACH_ERR   10.0f   /* Pitch 位置环目标角误差死区(刻度) */
 
+/* ================================================================
+ * 上电标零 (Aiming_SetZero) 参数
+ * 两轴各自用速度环慢速顶向自己的微动开关, 开关触发瞬间把该轴当前位置
+ * 记为零点 zeroAngle, 之后所有位置坐标都以该点为原点。
+ * ================================================================ */
+
+#define AIM_ZERO_YAW_SPD      500.0f    /* Yaw 顶开关转速 (RPM), 慢速靠近避免硬冲击 */
+#define AIM_ZERO_PITCH_SPD    2000.0f    /* Pitch 顶开关转速 (RPM) */
+#define AIM_ZERO_YAW_DIR      (-1.0f)      /* Yaw 顶向开关的方向, 反了就翻符号 */
+#define AIM_ZERO_PITCH_DIR    1.0f   /* Pitch 顶向开关的方向, 反了就翻符号 */
+#define AIM_ZERO_CUR_LIMIT    4000.0f   /* 标零期间输出电流限幅 (低于正常 SPD_MAXOUT) */
+
+/* 标零专用速度环 (独立于瞄准用的内环, 便于单独整定顶开关电流) */
+#define AIM_ZERO_SPD_KP       2.0f
+#define AIM_ZERO_SPD_KI       0.02f
+#define AIM_ZERO_SPD_KD       0.1f
+#define AIM_ZERO_SPD_KF       0.0f
+
 
 void Aiming_Init(void)
 {
     M6020_Fun.M6020_Reset(&M6020s_Yaw); // 复位Yaw电机
     M2006_Init();                        // 初始化Pitch(M2006)电机
+
+    // 标零专用速度环
+    PID_Advanced_Init(&Yaw_ZeroPID,
+                      AIM_ZERO_SPD_KP, AIM_ZERO_SPD_KD, AIM_ZERO_SPD_KI, AIM_ZERO_SPD_KF,
+                      AIM_ZERO_CUR_LIMIT, AIM_ZERO_CUR_LIMIT);
+
+    PID_Advanced_Init(&Pitch_ZeroPID,
+                      AIM_ZERO_SPD_KP, AIM_ZERO_SPD_KD, AIM_ZERO_SPD_KI, AIM_ZERO_SPD_KF,
+                      AIM_ZERO_CUR_LIMIT, AIM_ZERO_CUR_LIMIT);
+
+    // 标零状态复位 (Aiming_SetZero 会重新跑一遍)
+    Yaw_ZeroHomed            = 0;
+    Pitch_ZeroHomed          = 0;
+    Aiming_ZeroDone          = 0;
+    M6020s_Yaw.zeroAngle     = 0.0f;
+    M2006_Array[Pitch_Motor].zeroAngle = 0;
 
     // 外环(位置环): 角度 -> 目标速度
     PID_Advanced_Init(&M6020s_YawOPID,
@@ -109,6 +167,91 @@ void Aiming_Init(void)
 
 }
 
+/**
+ * @brief 上电标零 (非阻塞, 需周期调用, 完成前不要跑正常瞄准)
+ *
+ * @note  两轴各自用速度环慢速顶向自己的微动开关 (Collision_Flag):
+ *          Yaw  (M6020) -> COLLISION_YAW   (PF0)
+ *          Pitch(M2006) -> COLLISION_PITCH (PF1)
+ *        开关触发瞬间该轴停机并把当前位置记为零点 zeroAngle,
+ *        电机已由 Collision_Handle 消抖, 这里直接用标志位。
+ *
+ *        M6020 是绝对编码器: 撞到后用 realAngle 重新对齐累计角 (清 turnCount),
+ *        再把 totalAngle 和 zeroAngle 都设为 realAngle;
+ *        M2006 不是绝对编码器, 累计角 totalAngle 是唯一可信位置, 只记零点不动它。
+ *
+ *        两轴都标定后清 PID 残留、置 Aiming_ZeroDone=1, 交棒给 Aiming_Yaw/Aiming_Pitch。
+ *        本函数自己发 CAN 帧 (标零期间 Aiming_Yaw/Aiming_Pitch 不会被执行)。
+ */
+void Aiming_SetZero(void)
+{
+    if (Aiming_ZeroDone) return;
+
+    /* ---------------- Yaw (M6020, 绝对编码器) ---------------- */
+    if (!Yaw_ZeroHomed)
+    {
+        float out = PID_Advanced_Calc(&Yaw_ZeroPID,
+                                      AIM_ZERO_YAW_SPD * AIM_ZERO_YAW_DIR,
+                                      (float)M6020s_Yaw.realSpeed);
+        if (out >  AIM_ZERO_CUR_LIMIT) out =  AIM_ZERO_CUR_LIMIT;
+        if (out < -AIM_ZERO_CUR_LIMIT) out = -AIM_ZERO_CUR_LIMIT;
+        M6020s_Yaw.outCurrent = (int16_t)out;
+
+        if (Collision_Flag[COLLISION_YAW])
+        {
+            M6020s_Yaw.outCurrent = 0;                        /* 撞到立即停机 */
+            M6020s_Yaw.turnCount  = 0;                        /* 绝对编码器: 用 realAngle 重新对齐 */
+            M6020s_Yaw.totalAngle = (float)M6020s_Yaw.realAngle;
+            M6020s_Yaw.zeroAngle  = (float)M6020s_Yaw.realAngle;
+            Yaw_ZeroHomed         = 1;
+        }
+    }
+    else
+    {
+        M6020s_Yaw.outCurrent = 0;                            /* 已标定: 停机保持 */
+    }
+
+    M6020_Fun.M6020_setVoltage(M6020s_Yaw.outCurrent, 0, 0, 0, CAN2_0x1ff_Tx_Data);
+    CAN_SendData(CAN_SendHandle, &hcan2, CAN_ID_STD, M6020_SENDID, CAN2_0x1ff_Tx_Data);
+
+    /* ---------------- Pitch (M2006, 非绝对编码器) ---------------- */
+    if (!Pitch_ZeroHomed)
+    {
+        float out = PID_Advanced_Calc(&Pitch_ZeroPID,
+                                      AIM_ZERO_PITCH_SPD * AIM_ZERO_PITCH_DIR,
+                                      (float)M2006_Array[Pitch_Motor].realSpeed);
+        if (out >  AIM_ZERO_CUR_LIMIT) out =  AIM_ZERO_CUR_LIMIT;
+        if (out < -AIM_ZERO_CUR_LIMIT) out = -AIM_ZERO_CUR_LIMIT;
+        M2006_Array[Pitch_Motor].outCurrent = (int16_t)out;
+
+        if (Collision_Flag[COLLISION_PITCH])
+        {
+            M2006_Array[Pitch_Motor].outCurrent = 0;          /* 撞到立即停机 */
+            M2006_Array[Pitch_Motor].zeroAngle  = M2006_Array[Pitch_Motor].totalAngle;
+            Pitch_ZeroHomed = 1;
+        }
+    }
+    else
+    {
+        M2006_Array[Pitch_Motor].outCurrent = 0;              /* 已标定: 停机保持 */
+    }
+
+    M2006_FUN.M2006_setCurrent(0, 0, M2006_Array[Pitch_Motor].outCurrent, 0, CAN1_0x1ff_Tx_Data);
+    CAN_SendData(CAN_SendHandle, &hcan1, CAN_ID_STD, M2006_SENDID, CAN1_0x1ff_Tx_Data);
+
+    /* ---------------- 两轴都标定完成: 清 PID 残留, 交棒给正常瞄准 ---------------- */
+    if (Yaw_ZeroHomed && Pitch_ZeroHomed)
+    {
+        PID_Advanced_Clear(&Yaw_ZeroPID);
+        PID_Advanced_Clear(&Pitch_ZeroPID);
+        PID_Advanced_Clear(&M6020s_YawOPID);
+        PID_Advanced_Clear(&M6020s_YawIPID);
+        PID_Advanced_Clear(&M2006s_PitchOPID);
+        PID_Advanced_Clear(&M2006s_PitchIPID);
+        Aiming_ZeroDone = 1;
+    }
+}
+
 void Aiming_Yaw(void)
 {
     // 多圈目标角: 首周期锁定当前 totalAngle 避免上电跳变, 之后由 DT7 ch1 增量累加(不再环绕)
@@ -117,7 +260,7 @@ void Aiming_Yaw(void)
     static float yaw_target_last = 0.0f;
     if (!yaw_target_inited)
     {
-        yaw_target = M6020s_Yaw.totalAngle;   // 上电锁定当前位置
+        yaw_target = Yaw_GetPos();   // 上电锁定当前位置(相对标零零点)
         yaw_target_inited = 1;
     }
 
@@ -132,7 +275,7 @@ void Aiming_Yaw(void)
     // {
     //     if(ControlMes.Auto_YawAngle != yaw_target_last)
     //     {
-    //     yaw_target = M6020s_Yaw.totalAngle + ControlMes.Auto_YawAngle;
+    //     yaw_target = Yaw_GetPos() + ControlMes.Auto_YawAngle;
     //     }
     //     yaw_target_last = ControlMes.Auto_YawAngle;
     // }
@@ -141,7 +284,7 @@ void Aiming_Yaw(void)
     // === 外环(线性位置环): totalAngle 误差 -> 目标速度, 不做角度环绕(支持多圈) ===
     float yawTargetSpeed = PID_Advanced_Calc(&M6020s_YawOPID,
                                              (float)M6020s_Yaw.targetAngle,
-                                             M6020s_Yaw.totalAngle);
+                                             Yaw_GetPos());
 
     // 显式速度限幅(防止位置增益过大导致疯转)
     if (yawTargetSpeed >  AIM_YAW_SPD_LIMIT) yawTargetSpeed =  AIM_YAW_SPD_LIMIT;
@@ -155,7 +298,6 @@ void Aiming_Yaw(void)
 
     M6020s_Yaw.outCurrent = (int16_t)yawOutCurrent;
 
-    // 打包电流并发送 (Yaw电机ID=1 -> uq1, 已改挂 CAN2)
     M6020_Fun.M6020_setVoltage(M6020s_Yaw.outCurrent, 0, 0, 0, CAN2_0x1ff_Tx_Data);
     CAN_SendData(CAN_SendHandle, &hcan2, CAN_ID_STD, M6020_SENDID, CAN2_0x1ff_Tx_Data);
 }
@@ -168,7 +310,7 @@ void Aiming_Pitch(void)
     static float pitch_target_last = 0.0f;
     if (!pitch_target_inited)
     {
-        pitch_target = (float)M2006_Array[Dial_Motor].totalAngle;   // 上电锁定当前位置
+        pitch_target = Pitch_GetPos();   // 上电锁定当前位置(相对标零零点)
         pitch_target_inited = 1;
     }
 
@@ -188,37 +330,37 @@ void Aiming_Pitch(void)
     //     }
     //     pitch_target_last = ControlMes.Auto_PitchPosition;
     // }
-    M2006_Array[Dial_Motor].targetAngle = (int32_t)pitch_target;
+    M2006_Array[Pitch_Motor].targetAngle = (int32_t)pitch_target;
 
     //=== 外环(线性位置环): totalAngle 误差 -> 目标速度, 不做角度环绕(支持多圈) ===
     float pitchTargetSpeed = PID_Advanced_Calc(&M2006s_PitchOPID,
-                                               (float)M2006_Array[Dial_Motor].targetAngle,
-                                               (float)M2006_Array[Dial_Motor].totalAngle);
+                                               (float)M2006_Array[Pitch_Motor].targetAngle,
+                                               Pitch_GetPos());
 
     // 显式速度限幅(防止位置增益过大导致疯转)
     if (pitchTargetSpeed >  AIM_PITCH_SPD_LIMIT) pitchTargetSpeed =  AIM_PITCH_SPD_LIMIT;
     if (pitchTargetSpeed < -AIM_PITCH_SPD_LIMIT) pitchTargetSpeed = -AIM_PITCH_SPD_LIMIT;
 
-    M2006_Array[Dial_Motor].targetSpeed = (int16_t)pitchTargetSpeed; // 记录目标速度(调试观察)
+    M2006_Array[Pitch_Motor].targetSpeed = (int16_t)pitchTargetSpeed; // 记录目标速度(调试观察)
 
     // === 内环(速度环): 速度误差 -> 电流, 速度反馈直通(无滤波) ===
-    float pitchOutCurrent = PID_Advanced_Calc(&M2006s_PitchIPID, pitchTargetSpeed, (float)M2006_Array[Dial_Motor].realSpeed);
+    float pitchOutCurrent = PID_Advanced_Calc(&M2006s_PitchIPID, pitchTargetSpeed, (float)M2006_Array[Pitch_Motor].realSpeed);
 
-    M2006_Array[Dial_Motor].outCurrent = (int16_t)pitchOutCurrent;
+    M2006_Array[Pitch_Motor].outCurrent = (int16_t)pitchOutCurrent;
 
     // 打包电流并发送 (Pitch电机ESC ID=7 -> 0x1FF 控制帧第3槽位 iq3, 已改挂 CAN1)
-    M2006_FUN.M2006_setCurrent(0, 0, M2006_Array[Dial_Motor].outCurrent, 0, CAN1_0x1ff_Tx_Data);
+    M2006_FUN.M2006_setCurrent(0, 0, M2006_Array[Pitch_Motor].outCurrent, 0, CAN1_0x1ff_Tx_Data);
     CAN_SendData(CAN_SendHandle, &hcan1, CAN_ID_STD, M2006_SENDID, CAN1_0x1ff_Tx_Data);
 }
 
 uint8_t IsAmingDone(void){
-    /* Yaw到位判定: |targetAngle - totalAngle| <= 死区 */
-    int32_t yaw_err = M6020s_Yaw.targetAngle - M6020s_Yaw.totalAngle;
+    /* Yaw到位判定: |targetAngle - 有效位置| <= 死区 */
+    int32_t yaw_err = M6020s_Yaw.targetAngle - (int32_t)Yaw_GetPos();
     if (yaw_err < 0) yaw_err = -yaw_err;
     uint8_t yaw_done = (uint8_t)(yaw_err <= AIM_YAW_REACH_ERR);
 
-    /* Pitch到位判定: |targetAngle - totalAngle| <= 死区 */
-    int32_t pitch_err = M2006_Array[Dial_Motor].targetAngle - M2006_Array[Dial_Motor].totalAngle;
+    /* Pitch到位判定: |targetAngle - 有效位置| <= 死区 */
+    int32_t pitch_err = M2006_Array[Pitch_Motor].targetAngle - (int32_t)Pitch_GetPos();
     if (pitch_err < 0) pitch_err = -pitch_err;
     uint8_t pitch_done = (uint8_t)(pitch_err <= AIM_PITCH_REACH_ERR);
 

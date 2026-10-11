@@ -10,9 +10,9 @@
  */
 #include "M2006_Motor.h"
 
-/* M2006所有电机的数组 */
-M2006s_t M2006_Array[Total_Num] = {
-    [Dial_Motor] = {0},
+/* M2006 电机数组 */
+M2006s_t M2006_Array[M2006_MOTOR_NUM] = {
+    [Pitch_Motor] = {0},
 };
 
 void M2006_getInfo(Can_Export_Data_t RxMessage);
@@ -76,7 +76,7 @@ void M2006_getInfo(Can_Export_Data_t RxMessage)
  */
 void M2006_Init(void)
 {
-    for (int i = 0; i < Total_Num; i++)
+    for (int i = 0; i < M2006_MOTOR_NUM; i++)
     {
         M2006_Array[i].outCurrent = 0;
     }

@@ -22,21 +22,31 @@ void Robot_Control(void const *argument)
     Gimbal_Init(); // 初始化换弹机构
     // DJI_VT13_Init();       // 初始化DJI_VT13遥控器
     Aiming_Init();         // 初始化瞄准模块
-    Draw_Init();           
+    Draw_Init();
 
     vTaskDelay(pdMS_TO_TICKS(500)); // 等使能+零点写入(flash)完成, 期间不发位置指令, 避免上电冲回掉电前位置
     
     xLastWakeTime = xTaskGetTickCount(); // 延时后再对齐周期起点
     for (;;)
     {
+         /****************整合电流数据***************/
+         uint8_t data1[8], data2[8];
         // DJI_VT13_Handle(); // 处理DJI_VT13遥控器数据
         DT7_Handle();
         Collision_Handle();
-        Aiming_Yaw();
-        Aiming_Pitch();
 
-         /****************整合电流数据***************/
-         uint8_t data1[8], data2[8];
+        /* 上电先标零: 两轴撞微动开关找零点, 完成后才进入正常瞄准 */
+        if (!Aiming_ZeroDone)
+        {
+            Aiming_SetZero();
+        }
+        else
+        {
+            Aiming_Yaw();
+            Aiming_Pitch();
+        }
+
+
 
 
         /* 上电先标零: 两电机撞平行板找零点, 完成后才进入正常拉弓/发射 */

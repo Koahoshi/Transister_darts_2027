@@ -29,7 +29,7 @@ void Can1Receives(void const *argument)
     {
       G6220_getInfo(Can_Export_Data);
     }
-    else if (ID == M2006_DIAL_ID) // M2006 Pitch 反馈帧 (0x207, 已改挂 CAN1)
+    else if (ID == M2006_PITCH_ID) // M2006 Pitch 反馈帧 (0x207, 已改挂 CAN1)
     {
       M2006_FUN.M2006_getInfo(Can_Export_Data);
     }

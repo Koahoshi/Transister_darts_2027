@@ -53,6 +53,7 @@
 #define DRAW_ZERO_CUR_TH      2000       /* 撞板判定电流阈值 (|realCurrent| 计数, 819.2=1A) */
 #define DRAW_ZERO_CUR_LIMIT   8000.0f    /* 标零期间输出电流限幅 (低于正常 DRAW_SPD_MAXOUT) */
 #define DRAW_ZERO_HIT_CNT     5          /* 连续 N 帧超阈值才判定撞板 (去抖, 2ms/帧) */
+#define DRAW_ZERO_SPD_STOP    100        /* 撞板判定转速阈值 (|realSpeed| RPM, 取给定 500 的 1/5) */
 #define DRAW_ZERO_TIMEOUT_MS  3000       /* 单侧超时保护 (ms): 超时按当前位置记零并停机 */
 
 /* 标零专用速度环 (独立于拉弓用的 Draw_SpdPID, 便于单独整定推进/堵转电流) */
@@ -111,11 +112,14 @@ void Draw_SetZero(void)
         if (out < -DRAW_ZERO_CUR_LIMIT) out = -DRAW_ZERO_CUR_LIMIT;
         motor->outCurrent = (int16_t)out;
 
-        /* 撞板判定: 电流幅值连续 N 帧超阈值 (去抖, 防单帧噪声误判) */
+        /* 撞板判定: 电流超阈值 且 转速塌下来, 连续 N 帧 (去抖, 防单帧噪声误判)
+         * 带载爬升时速度贴着 DRAW_ZERO_SPD, 只有真顶到板速度才会掉到 DRAW_ZERO_SPD_STOP 以下 */
         int32_t cur = motor->realCurrent;
         if (cur < 0) cur = -cur;
+        int32_t spd = motor->realSpeed;
+        if (spd < 0) spd = -spd;
 
-        if (cur > DRAW_ZERO_CUR_TH)
+        if (cur > DRAW_ZERO_CUR_TH && spd < DRAW_ZERO_SPD_STOP)
         {
             if (++Draw_ZeroHitCnt[i] >= DRAW_ZERO_HIT_CNT)
             {
@@ -127,7 +131,7 @@ void Draw_SetZero(void)
         }
         else
         {
-            Draw_ZeroHitCnt[i] = 0;                      /* 电流回落, 重新计数 */
+            Draw_ZeroHitCnt[i] = 0;                      /* 条件不满足, 重新计数 */
         }
     }
 
