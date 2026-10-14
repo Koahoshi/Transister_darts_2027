@@ -57,7 +57,8 @@ void Robot_Control(void const *argument)
         else
         {
             Shoot();
-            Draw();   /* 拉弓状态机: 上电自动拉弓一次 + 发射流程里推进 */
+            Draw();     /* 拉弓状态机: 上电自动拉弓一次 + 发射流程里推进 */
+            De_Shoot(); /* 卸弓状态机: s1 由 3 拨到 2 时请求, 只改 targetAngle, 必须在 Draw() 之后 */
             M3508_Array[Draw_Left].outCurrent  = Draw_CascadeCtrl(&M3508_Array[Draw_Left],  Draw_Left);
             M3508_Array[Draw_Right].outCurrent = Draw_CascadeCtrl(&M3508_Array[Draw_Right], Draw_Right);
         }

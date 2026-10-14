@@ -11,23 +11,24 @@
 #define RELOAD_SERVO_WAIT_MS     1800  
 #define RELOAD_ELE_DOWN_MS       1500   
 #define RELOAD_SERVO_MOVE_MS     1000  
-#define RELOAD_STEP_DEG   1.05f    /* MIT 位置目标 (弧度) */
+#define RELOAD_STEP_DEG   1.05f    /* 一步 ≈ 60° (弧度) */
 #define RELOAD_KP         1.0f     /* MIT 位置增益 (范围 0~500) */
 #define RELOAD_KD         0.2f     /* MIT 速度阻尼 (范围 0~5) */
 #define RELOAD_TO_ZERO_KP 0.5f
 #define RELOAD_TO_ZERO_KD 0.1f
-#define RELOAD_FULL_TURN_RAD  6.283185307f  /* 环绕: 一圈 360° = 2π rad */
 
-/* 回零斜坡: 整圈走完后缓慢反转 300° 回到零点。
- * 用斜坡逼近而不是一次跳变目标 —— 一次性跳 5.25 rad 的力矩是前进一步的 5 倍
+/* 回零斜坡: 第四次发射后顺时针 240° 回到零点。
+ * 用斜坡逼近而不是一次跳变目标 —— 一次性跳 4.19 rad 的力矩是前进一步的 4 倍
  * (τ = Kp·Δp), 会直接甩飞; 斜坡速度与 Kp 解耦, 想多慢就多慢。 */
-#define RELOAD_TO_ZERO_SPEED   2.0f                            /* rad/s, 5.25 rad 约 4 秒转完 */
+#define RELOAD_TO_ZERO_SPEED   2.0f                            /* rad/s, 4.19 rad 约 2.1 秒转完 */
 #define RELOAD_TO_ZERO_STEP    (RELOAD_TO_ZERO_SPEED / 500.0f) /* 每周期步长 (控制周期 2ms = 500Hz) */
 
 #define RELOAD_REACH_ERR 0.05f/* 到位判断误差 (弧度) */
 
-/* 前三次换弹每次正转 120° (2 步 × 60°), 三次共 360°;
- * 第四次不换槽, 反转 360° 回零, 到位后再拉一次弓。 */
+/* 换弹行程 (逆时针为正 / 顺时针为负):
+ *   第 1、2 次换弹: 各逆时针 120° (2 步 × 60°), 依次停在 120° / 240°;
+ *   第 3 次换弹:   先逆时针 60° (到 300°), 舵机3 收回后顺时针 60° 退回 240°;
+ *   第 4 次发射后: 顺时针 240° 斜坡回零, 到位后再拉一次弓。 */
 #define RELOAD_ADVANCE_TIMES  3
 
 uint16_t Servo_order = 1;
@@ -99,12 +100,23 @@ uint32_t ReloadEleGPIO(uint16_t order){
     }
 };
 /**
- * @brief 换弹旋转一步: 目标位置在当前零点基础上累加 60°, 满一圈(360°)环绕
+ * @brief 换弹旋转一步: 目标位置在当前基础上逆时针 +60°
  * @note  替换原来的"重设零点 + 固定目标"方式
  */
 void Reload_Rotate_Step(void)
 {
-    reload_target_pos += RELOAD_STEP_DEG;             /* 目标 +60° */
+    reload_target_pos += RELOAD_STEP_DEG;             /* 目标 +60° (逆时针) */
+
+    G6220s_Row.outPosition = reload_target_pos;
+}
+
+/**
+ * @brief 换弹回退一步: 目标位置在当前基础上顺时针 -60°
+ * @note  仅第 3 次换弹 (舵机3 收回后) 用, 从 300° 退回 240°
+ */
+void Reload_Rotate_Back_Step(void)
+{
+    reload_target_pos -= RELOAD_STEP_DEG;             /* 目标 -60° (顺时针) */
 
     G6220s_Row.outPosition = reload_target_pos;
 }
@@ -125,6 +137,8 @@ void G6220_To_Zero(void)
  * @note  拉弓到位 (draw_phase == DRAW_RESET) 时开始换弹: 当前舵机推出 -> 停留
  *        RELOAD_SERVO_WAIT_MS -> 回位 -> 推进换弹序号。
  *        完成后置 Reload_Done=1, 由 Shoot() 与 Draw_Done 一起判定就绪。
+ *        旋转行程见文件头 RELOAD_ADVANCE_TIMES: 第 1/2 次各逆时针 120°,
+ *        第 3 次逆时针 60° 后舵机3 收回再顺时针 60° 退回, 第 4 次发射后顺时针 240° 回零。
  */
 void Reload(void)
 {
@@ -135,7 +149,7 @@ void Reload(void)
         {
             if (reload_times < RELOAD_ADVANCE_TIMES)
             {
-                /* 前三次: 正转第一步 (+60°), 本次换弹共两步 = 120° */
+                /* 前三次: 先逆时针走第一步 (+60°); 第 3 次到此为止, 由 RELOAD_WAIT 退回 */
                 G6220s_Row.outKp = RELOAD_KP;
                 G6220s_Row.outKd = RELOAD_KD;
                 Reload_Rotate_Step();
@@ -143,7 +157,7 @@ void Reload(void)
             }
             else
             {
-                /* 第四次: 不换槽, 直接反转 360° 回零 */
+                /* 第四次发射后: 不换槽, 顺时针 240° 斜坡回零 */
                 G6220s_Row.outKp = RELOAD_TO_ZERO_KP;
                 G6220s_Row.outKd = RELOAD_TO_ZERO_KD;
                 reload_zeroDrawn = 0;
@@ -199,10 +213,20 @@ void Reload(void)
                 Servo_order = 1;
             }
 
-            /* 前三次: 再正转一步 (+60°), 本次换弹合计 120° */
             G6220s_Row.outKp = RELOAD_KP;
             G6220s_Row.outKd = RELOAD_KD;
-            Reload_Rotate_Step();
+
+            if (reload_times >= RELOAD_ADVANCE_TIMES)
+            {
+                /* 第 3 次换弹: 舵机3 已收回, 顺时针 -60° 从 300° 退回 240° 等发射 */
+                Reload_Rotate_Back_Step();
+            }
+            else
+            {
+                /* 第 1、2 次: 再逆时针一步 (+60°), 本次换弹合计 120° */
+                Reload_Rotate_Step();
+            }
+
             Reload_Done  = 1;
             reload_phase = RELOAD_IDLE;
         }
@@ -221,12 +245,12 @@ void Reload(void)
 
             G6220_To_Zero();          /* 精确落到 0 */
             G6220_Set_Rate();         /* 恢复换弹那套增益 */
-            Draw_RequestOnce();       /* 反转到位, 拉一次弓 */
+            Draw_RequestOnce();       /* 回零到位, 拉一次弓 */
             reload_zeroDrawn = 1;
         }
         else if (Draw_Done)
         {
-            reload_times = 0;         /* 一个完整周期结束, 下次重新从"前三次"开始 */
+            reload_times = 0;         /* 一个完整周期结束, 下次重新从第 1 次开始 */
             Reload_Done  = 1;
             HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_12);
             HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_13);

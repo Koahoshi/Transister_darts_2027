@@ -22,5 +22,7 @@ typedef enum
 extern uint8_t Shoot_State;   /* 1=就绪可发射, 0=换弹中 */
 
 void Shoot(void);
+void De_Shoot(void);
+void De_Shoot_Request(void);   /* 请求卸一次弓 (边沿式, 只跑一轮) */
 
 #endif // __SHOOT_H

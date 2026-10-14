@@ -17,7 +17,8 @@
 void Gimbal_Init(void);
 void Reload(void);
 void G6220_Set_Rate(void);
-void Reload_Rotate_Step(void);
+void Reload_Rotate_Step(void);        /* 逆时针一步 +60° */
+void Reload_Rotate_Back_Step(void);   /* 顺时针一步 -60° (第 3 次换弹舵机3 收回后) */
 void G6220_To_Zero(void);
 uint8_t Reload_Reached(void);
 uint32_t ReloadServoChannel(uint16_t order);   /* 换弹序号 -> TIM1 通道映射 */

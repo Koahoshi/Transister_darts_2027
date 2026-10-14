@@ -3,16 +3,10 @@
 #include "M3508_Motor.h"
 #include "pid.h"
 
-/* 固定旋转角度 */
-#define DRAW_ANGLE 1450000
-#define DRAW_IDLE_ANGLE 80000
+/* 固定旋转角度 + 方向约定见 Draw.h (DRAW_ANGLE / DRAW_IDLE_ANGLE / *_BACK_DIR) */
 
-/* 方向约定: +1 = totalAngle 增大方向。
- * 左电机 drawback=顺时针, reset=逆时针; 右电机与之镜像。
- * 若实际接线导致顺/逆时针反了, 翻转下列符号即可。 */
-#define DRAW_LEFT_BACK_DIR   (-1)
+/* 复位方向 (仅标零推进用) */
 #define DRAW_LEFT_RESET_DIR  1
-#define DRAW_RIGHT_BACK_DIR  1
 #define DRAW_RIGHT_RESET_DIR (-1)
 
 /* 到位死区 (编码器计数) */
@@ -76,6 +70,7 @@ DrawPhase_t draw_phase    = DRAW_IDLE;
 uint8_t     Draw_Done     = 0;
 uint8_t     Draw_ZeroDone = 0;
 static uint8_t Draw_PowerOnReq = 1;   /* 上电标零完成后自动拉弓一次 */
+static uint8_t Draw_StandbyReq = 1;   /* [临时] 上电标零完成后只去待机位, 不自动拉弓 */
 
 /**
  * @brief 上电标零 (非阻塞, 需周期调用, 完成前不要跑正常拉弓)
@@ -259,7 +254,19 @@ void Draw(void)
     switch (draw_phase)
     {
     case DRAW_IDLE:
-        if ((Shoot_State == 0 || Draw_PowerOnReq) && !Draw_Done)   /* 上电自动拉弓一次 或 收到拉弓请求 */
+        /* [临时] 上电标零完成后直接去待机位 (DRAW_IDLE_ANGLE), 不自动拉弓 */
+        if (Draw_StandbyReq && !Draw_Done)
+        {
+            Draw_StandbyReq = 0;
+            Draw_PowerOnReq = 0;   /* 同时撤掉原有的上电自动拉弓请求 */
+            for (int i = 0; i < TotalNum; i++)
+            {
+                PID_Advanced_Clear(&Draw_PosPID[i]);
+                PID_Advanced_Clear(&Draw_SpdPID[i]);
+            }
+            draw_phase = DRAW_RESET;   /* 复用复位流程, 目标就是 DRAW_IDLE_ANGLE */
+        }
+        else if ((Shoot_State == 0 || Draw_PowerOnReq) && !Draw_Done)   /* 原逻辑: 上电自动拉弓一次 或 收到拉弓请求 */
         {
             Draw_PowerOnReq = 0;   /* 上电自动拉弓只触发一次, 之后靠 Shoot_State */
             /* 清 PID 积分/微分残留, 避免新周期起步冲击 */
