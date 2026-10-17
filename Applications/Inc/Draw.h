@@ -31,5 +31,6 @@ typedef enum
 extern DrawPhase_t draw_phase;  /* 当前 draw 阶段 */
 extern uint8_t      Draw_Done;  /* 1 = draw 复位完成 */
 extern uint8_t      Draw_ZeroDone; /* 1 = 上电标零完成 */
+extern uint8_t      Draw_ZeroTimeout; /* 1 = 标零超时, 已强制输出 0 停机 */
 
 #endif // __DRAW_H

@@ -21,7 +21,7 @@
 void UpperCom_Receive_From_Up(uint8_t Rec[]);
 void UpperCom_To_Up(void);   // 按周期回传 9 字节状态帧(is_stationary = IsAmingDone())
 float Yaw_Rad_To_Position(float Rad);
-
+float Pitch_mm_To_Position(float mm);
 
 // 命令帧常量, 与 DartMcuProtocol.hpp 的 kFrameSize/kVersion/kPayloadSize 一致
 // (USB 接收层做分包重组时也要用, 所以放在头文件)

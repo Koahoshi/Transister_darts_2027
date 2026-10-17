@@ -24,15 +24,16 @@
  *
  */
 #include "Protocol_UpperComputer.h"
+#include "Aiming.h"
 
 #include <math.h>
 
 /* hUsbDeviceFS 定义在 usb_device.c, 头文件未声明, 此处按发送前的状态检查需要引入 */
 extern USBD_HandleTypeDef hUsbDeviceFS;
 
-#define Darts_Len        1000.0f
-#define Yaw_Len_To_Position  819.2f
-#define Pitch_Len_To_Position  819.2f
+#define Darts_Len        482.5f
+#define Yaw_Len_To_Position  2048.0f
+#define Pitch_Len_To_Position  73728.0f
 
 
 /* 帧字段偏移与长度(与 DartMcuProtocol.hpp 对齐) */
@@ -67,11 +68,18 @@ bool UpperCom_DataValid = false;  /* 上位机有效数据标志: 收到第一�
  * @param  Rad 上位机下发的 yaw 角度偏差(rad, 左正右负)
  * @retval 编码器目标位置(计数)
  */
+float Yaw_Position_To_Rad(float Position)
+{
+    return atanf(Position / Yaw_Len_To_Position / Darts_Len);
+}
 float Yaw_Rad_To_Position(float Rad)
 {
-    return tanf(Rad) * Darts_Len * Yaw_Len_To_Position;
+    return (tanf(Rad + Yaw_Position_To_Rad(Yaw_GetPos())))  * Darts_Len * Yaw_Len_To_Position - Yaw_GetPos();
 }
-
+float Pitch_mm_To_Position(float mm)
+{
+    return mm * Pitch_Len_To_Position;
+}
 
 /**
  * @brief 小端序读取无符号整数, 低字节在前(协议所有多字节字段均为小端序)
@@ -154,7 +162,7 @@ void UpperCom_Receive_From_Up(uint8_t Rec[])
 
     /* 角度/长度 -> 编码器目标位置, 全部合法后再提交 */
     ControlMes.Auto_YawAngle = Yaw_Rad_To_Position((float)yaw_rad);
-    ControlMes.Auto_PitchPosition = (float)(stretch_mm * Pitch_Len_To_Position);
+    ControlMes.Auto_PitchPosition = Pitch_mm_To_Position((float)stretch_mm);
     ControlMes.shoot_state = (uint8_t)permission;
     UpperCom_DataValid = true;   /* 收到第一帧有效命令后解锁瞄准目标 */
 }

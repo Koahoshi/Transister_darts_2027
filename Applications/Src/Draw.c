@@ -48,7 +48,7 @@
 #define DRAW_ZERO_CUR_LIMIT   8000.0f    /* 标零期间输出电流限幅 (低于正常 DRAW_SPD_MAXOUT) */
 #define DRAW_ZERO_HIT_CNT     5          /* 连续 N 帧超阈值才判定撞板 (去抖, 2ms/帧) */
 #define DRAW_ZERO_SPD_STOP    100        /* 撞板判定转速阈值 (|realSpeed| RPM, 取给定 500 的 1/5) */
-#define DRAW_ZERO_TIMEOUT_MS  3000       /* 单侧超时保护 (ms): 超时按当前位置记零并停机 */
+#define DRAW_ZERO_TIMEOUT_MS  5000       /* 单侧超时保护 (ms): 超时按当前位置记零并停机 */
 
 /* 标零专用速度环 (独立于拉弓用的 Draw_SpdPID, 便于单独整定推进/堵转电流) */
 #define DRAW_ZERO_SPD_KP      2.0f
@@ -69,6 +69,7 @@ static uint32_t       Draw_ZeroTick = 0;          /* 标零起始时刻 (首次�
 DrawPhase_t draw_phase    = DRAW_IDLE;
 uint8_t     Draw_Done     = 0;
 uint8_t     Draw_ZeroDone = 0;
+uint8_t     Draw_ZeroTimeout = 0;     /* 1 = 标零超时, 已强制停机 (调试观察用) */
 static uint8_t Draw_PowerOnReq = 1;   /* 上电标零完成后自动拉弓一次 */
 static uint8_t Draw_StandbyReq = 1;   /* [临时] 上电标零完成后只去待机位, 不自动拉弓 */
 
@@ -79,7 +80,8 @@ static uint8_t Draw_StandbyReq = 1;   /* [临时] 上电标零完成后只去待
  *        撞到瞬间该侧停机, 并把撞板位置 totalAngle 记为该侧零点 zeroAngle。
  *        两侧都标定后清 PID 残留、置 Draw_ZeroDone=1。
  *        每周期写入 outCurrent, 由 Robot_Control 统一发送到 CAN2 (0x200)。
- *        超时保护: 单侧超过 DRAW_ZERO_TIMEOUT_MS 未撞到, 按当前位置记零并停机。
+ *        超时保护: 超过 DRAW_ZERO_TIMEOUT_MS 仍未撞到, 强制输出 0 停机,
+ *        不伪造零点、不置 Draw_ZeroDone (停留在标零状态)。
  */
 void Draw_SetZero(void)
 {
@@ -91,7 +93,7 @@ void Draw_SetZero(void)
     {
         M3508s_t *motor = &M3508_Array[i];
 
-        if (Draw_ZeroHomed[i])          /* 该侧已撞板: 停机保持 */
+        if (Draw_ZeroHomed[i] || Draw_ZeroTimeout)   /* 该侧已撞板 / 整体已超时: 停机保持 */
         {
             motor->outCurrent = 0;
             continue;
@@ -130,19 +132,17 @@ void Draw_SetZero(void)
         }
     }
 
-    /* 超时保护: 阈值过高/无板等异常时按当前位置记零并停机, 避免一直顶板 */
-    // if ((HAL_GetTick() - Draw_ZeroTick) >= DRAW_ZERO_TIMEOUT_MS)
-    // {
-    //     for (int i = 0; i < TotalNum; i++)
-    //     {
-    //         if (!Draw_ZeroHomed[i])
-    //         {
-    //             M3508_Array[i].zeroAngle  = M3508_Array[i].totalAngle;
-    //             M3508_Array[i].outCurrent = 0;
-    //             Draw_ZeroHomed[i] = 1;
-    //         }
-    //     }
-    // }
+    /* 超时保护: 阈值过高/无板/反馈丢失等异常时强制输出 0 停机.
+     * 不伪造零点, 也不置 Draw_ZeroDone —— 留在标零状态, 每帧继续压 0,
+     * 避免带着错误的零点进入正常拉弓/待机流程 (那会导致满速反转). */
+    if (!Draw_ZeroTimeout && (HAL_GetTick() - Draw_ZeroTick) >= DRAW_ZERO_TIMEOUT_MS)
+    {
+        Draw_ZeroTimeout = 1;
+        for (int i = 0; i < TotalNum; i++)
+        {
+            M3508_Array[i].outCurrent = 0;
+        }
+    }
 
     /* 两侧都标定完成: 清 PID 残留, 归零目标角, 交棒给正常拉弓逻辑 */
     if (Draw_ZeroHomed[Draw_Left] && Draw_ZeroHomed[Draw_Right])
@@ -184,6 +184,7 @@ void Draw_Init(void)
 
     Draw_ZeroTick = 0;   /* 由 Draw_SetZero 首次调用时重新起算 */
     Draw_ZeroDone = 0;
+    Draw_ZeroTimeout = 0;
 
 }
 

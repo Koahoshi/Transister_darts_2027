@@ -49,16 +49,16 @@ float Pitch_GetPos(void)
 #define AIM_YAW_TARGET_ECD      0.0f   /* 上电后要转到的指定编码值(0~8191) */
 #define AIM_YAW_WHEEL_SCALE     0.01f
      /* 摇杆->目标角度每周期增益(越小越慢) */
-#define AIM_YAW_MAX_TARGET_INC  80.0f     /* 目标角每周期增量限幅(刻度, ≈300RPM, 防止目标超出电机最大转速) */
+#define AIM_YAW_MAX_TARGET_INC  160.0f     /* 目标角每周期增量限幅(刻度, ≈300RPM, 防止目标超出电机最大转速) */
 
 /* --- 外环: 位置环 (多圈角度 -> 目标速度) --- */
 #define AIM_YAW_POS_KP          3.0f
 #define AIM_YAW_POS_KI          0.0f
 #define AIM_YAW_POS_KD          2.0f
 #define AIM_YAW_POS_KF          0.0f   /* 多圈阶跃目标时禁用前馈, 避免大目标跳变尖峰 */
-#define AIM_YAW_POS_MAXOUT      1000.0f   /* 外环输出硬限幅 = 目标速度上限(RPM) */
+#define AIM_YAW_POS_MAXOUT      1500.0f   /* 外环输出硬限幅 = 目标速度上限(RPM) */
 #define AIM_YAW_POS_INTLIMIT    800.0f    /* 外环积分限幅(RPM) */
-#define AIM_YAW_SPD_LIMIT       800.0f    /* 期望最大转速限幅(RPM), 显式夹目标速度 */
+#define AIM_YAW_SPD_LIMIT       1500.0f    /* 期望最大转速限幅(RPM), 显式夹目标速度 */
 
 /* --- 内环: 速度环 (速度 -> 电流) --- */
 #define AIM_YAW_SPD_KP          10.0f
@@ -98,8 +98,17 @@ float Pitch_GetPos(void)
 #define AIM_PITCH_SPD_MAXOUT      ((float)M2006_MaxOutput)  /* 内环输出限幅 = 电流上限 */
 #define AIM_PITCH_SPD_INTLIMIT    5000.0f
 
-#define AIM_YAW_REACH_ERR       10.0f   /* Yaw 位置环目标角误差死区(刻度) */
-#define AIM_PITCH_REACH_ERR   10.0f   /* Pitch 位置环目标角误差死区(刻度) */
+/* 到位死区(编码器计数). 换算系数改大后按物理量同步放大, 保持与改系数前相同的到位窗口:
+ *   Yaw  : 旧 10 计数 / (1000 × 819.2) ≈ 12.2 µrad
+ *          → 12.2 µrad × (482.5 × 2048) ≈ 12 计数
+ *   Pitch: 旧 10 计数 / 819.2 ≈ 12.2 µm
+ *          → 12.2 µm × 73728 = 900 计数
+ * 若要改物理精度, 直接按 计数 = 物理量 × 换算系数 重算:
+ *   Yaw   = rad  × 482.5 × 2048
+ *   Pitch = mm   × 73728
+ */
+#define AIM_YAW_REACH_ERR       60.0f   /* Yaw 位置环目标角误差死区(计数, ≈12.2 µrad) */
+#define AIM_PITCH_REACH_ERR     900.0f  /* Pitch 位置环目标角误差死区(计数, ≈12.2 µm) */
 
 /* ================================================================
  * 上电标零 (Aiming_SetZero) 参数
@@ -258,6 +267,8 @@ void Aiming_Yaw(void)
     static float yaw_target = 0.0f;
     static uint8_t yaw_target_inited = 0;
     static float yaw_target_last = 0.0f;
+    static float yaw_position = 0.0f;
+
     if (!yaw_target_inited)
     {
         yaw_target = Yaw_GetPos();   // 上电锁定当前位置(相对标零零点)
@@ -269,16 +280,17 @@ void Aiming_Yaw(void)
     if (yaw_inc >  AIM_YAW_MAX_TARGET_INC) yaw_inc =  AIM_YAW_MAX_TARGET_INC;
     if (yaw_inc < -AIM_YAW_MAX_TARGET_INC) yaw_inc = -AIM_YAW_MAX_TARGET_INC;
     yaw_target += yaw_inc;
-
+    yaw_position = Yaw_GetPos();
     // 上位机有效数据(第一帧CRC通过0xCD)到达前, 保持上电锁定当前位置, 避免跳零
-    // if (UpperCom_DataValid)
-    // {
-    //     if(ControlMes.Auto_YawAngle != yaw_target_last)
-    //     {
-    //     yaw_target = Yaw_GetPos() + ControlMes.Auto_YawAngle;
-    //     }
-    //     yaw_target_last = ControlMes.Auto_YawAngle;
-    // }
+    if (UpperCom_DataValid)
+    {
+        if(ControlMes.Auto_YawAngle != yaw_target_last)
+        {
+        yaw_target = Yaw_GetPos() + ControlMes.Auto_YawAngle;
+        }
+        yaw_target_last = ControlMes.Auto_YawAngle;
+    }
+    //yaw_target = 50000.0f; // 测试用, 让Yaw转到50000刻度2.32cm
     M6020s_Yaw.targetAngle = (int32_t)yaw_target;
 
     // === 外环(线性位置环): totalAngle 误差 -> 目标速度, 不做角度环绕(支持多圈) ===
@@ -308,6 +320,7 @@ void Aiming_Pitch(void)
     static float pitch_target = 0.0f;
     static uint8_t pitch_target_inited = 0;
     static float pitch_target_last = 0.0f;
+    static float pitch_position = 0.0f;
     if (!pitch_target_inited)
     {
         pitch_target = Pitch_GetPos();   // 上电锁定当前位置(相对标零零点)
@@ -319,17 +332,19 @@ void Aiming_Pitch(void)
     if (pitch_inc >  AIM_PITCH_MAX_TARGET_INC) pitch_inc =  AIM_PITCH_MAX_TARGET_INC;
     if (pitch_inc < -AIM_PITCH_MAX_TARGET_INC) pitch_inc = -AIM_PITCH_MAX_TARGET_INC;
     pitch_target += pitch_inc;
+    pitch_position = Pitch_GetPos();
 
 
     // 上位机有效数据(第一帧CRC通过0xCD)到达前, 保持上电锁定当前位置, 避免跳零
-    // if (UpperCom_DataValid)
-    // {
-    //     if(ControlMes.Auto_PitchPosition != pitch_target_last)
-    //     {
-    //     pitch_target = ControlMes.Auto_PitchPosition;
-    //     }
-    //     pitch_target_last = ControlMes.Auto_PitchPosition;
-    // }
+    if (UpperCom_DataValid)
+    {
+        if(ControlMes.Auto_PitchPosition != pitch_target_last)
+        {
+        pitch_target = -ControlMes.Auto_PitchPosition;
+        }
+        pitch_target_last = ControlMes.Auto_PitchPosition;
+    }
+    //pitch_target = -5000000.0f; // 测试用, 让Pitch转到-5000000刻度6.763cm
     M2006_Array[Pitch_Motor].targetAngle = (int32_t)pitch_target;
 
     //=== 外环(线性位置环): totalAngle 误差 -> 目标速度, 不做角度环绕(支持多圈) ===
