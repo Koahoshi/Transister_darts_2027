@@ -20,10 +20,12 @@ void G6220_Set_Rate(void);
 void Reload_Rotate_Step(void);        /* 逆时针一步 +60° */
 void Reload_Rotate_Back_Step(void);   /* 顺时针一步 -60° (第 3 次换弹舵机3 收回后) */
 void G6220_To_Zero(void);
+void G6220_TorqueCalc(void);
 uint8_t Reload_Reached(void);
 uint32_t ReloadServoChannel(uint16_t order);   /* 换弹序号 -> TIM1 通道映射 */
 uint32_t ReloadServoAngle(uint16_t order);
 uint32_t ReloadEleGPIO(uint16_t order);
+
 extern uint8_t Reload_Done;   /* 1 = 换弹完成 */
 
 

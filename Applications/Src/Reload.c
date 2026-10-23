@@ -31,6 +31,29 @@
  *   第 4 次发射后: 顺时针 240° 斜坡回零, 到位后再拉一次弓。 */
 #define RELOAD_ADVANCE_TIMES  3
 
+
+/* ---- MIT 前馈力矩 ---- */
+/* ---- 控制周期 ---- */
+#define TQ_DT            0.002f    /* 控制周期 (s), 对应 Task_RobotControl 的 2ms */
+
+/* ---- 积分分量 ---- */
+#define TQ_KI            0.02f     /* 积分增益 (映射值 / (rad·s)) */
+#define TQ_INT_LIMIT     2.0f      /* 积分器限幅 (rad·s), 抗饱和 */
+#define TQ_INT_SEP       0.30f     /* 积分分离阈值 (rad): |err| 超过它就不积分。
+                                    * 换弹一步是 1.05 rad 的大阶跃, 阶跃期间必须停积分,
+                                    * 否则积到天上, 到位后会冲过头。 */
+
+/* ---- 重力补偿: 只算末端镖体 ---- */
+#define D_W_KG  0.0f      /* 单镖体重量 (kg) */
+#define L_M    0.0f      /* 单镖体质心距旋转轴距离 (m) */
+#define G      9.81f     /* 重力加速度 (m/s²) */
+/* ---- N·m -> MIT 力矩映射值 ---- */
+#define TQ_NM_TO_UNIT    1.0f      /* 映射值 = N·m × 该系数      <-- 待标定 */
+
+
+#define PI 3.14159265358979323846f
+
+
 uint16_t Servo_order = 1;
 uint16_t Ele_order = 1;
 uint8_t  Reload_Done = 0;
@@ -68,6 +91,67 @@ void G6220_Set_Rate(void)
     G6220s_Row.outKp       = RELOAD_KP;
     G6220s_Row.outKd       = RELOAD_KD;
     G6220s_Row.outTorque   = 0.0f;
+}
+
+/* ================================================================
+ * G6220_TorqueCalc: 实时解算 MIT 前馈力矩 (t_ff)
+ *
+ * 输出 = 积分分量 + 重力补偿分量
+ *   积分分量: Ki·∫e       MIT 只有 PD + 前馈, 没有 I, 变负载下位置必有静差,
+ *                         这一项在 MCU 侧补上积分(即"给 MIT 加 PI 项")。
+ *
+ * 【单位】写入 G6220s_Row.outTorque 的是 MIT 的力矩映射值
+ *         (G6220_T_MIN ~ G6220_T_MAX, ±200), 不是 N·m。
+ *         重力项要先经 TQ_NM_TO_UNIT 换算, 该系数必须实测标定。
+ *
+ * 【调用】每控制周期 (2ms) 调一次, 保证积分的 dt 与 TQ_DT 一致,
+ *         放在 G6220_setParameter() 之前。
+ * ================================================================ */
+
+
+/**
+ * @brief 实时计算给 6220 发送的前馈力矩 (MIT 的 t_ff)
+ *
+ * @note  分量①: Ki·∫e, 带积分分离与限幅, 消除位置静差
+ */
+void G6220_TorqueCalc(void)
+{
+
+    static float integ = 0.0f;   /* 积分累加器 (rad·s), 仅本函数内部使用 */
+    //uint8_t Left_num = 3-reload_times;
+    /* ==================== 1) 积分分量 ==================== */
+    float err = G6220s_Row.outPosition - G6220s_Row.realAngle;   /* 位置误差 (rad) */
+
+    if (fabsf(err) > TQ_INT_SEP)
+    {
+        integ = 0.0f;            /* 大阶跃 (换弹一步 1.05 rad): 清积分, 防止绕死 */
+    }
+    else
+    {
+        integ += err * TQ_DT;
+        if (integ >  TQ_INT_LIMIT) integ =  TQ_INT_LIMIT;
+        if (integ < -TQ_INT_LIMIT) integ = -TQ_INT_LIMIT;
+    }
+
+    float t_integ = TQ_KI * integ;
+
+    /* ==================== 2) 重力补偿分量 ==================== */
+    // float theta = G6220s_Row.realAngle;   /* 机构实际角 (rad) */
+    // float t_grav_nm = (Left_num >= 3 ? 1.0f : 0.0f) * D_W_KG * L_M * G * sinf(theta - PI/3) 
+    //                 + (Left_num >= 2 ? 1.0f : 0.0f) * D_W_KG * L_M * G * sinf(theta) 
+    //                 + (Left_num >= 1 ? 1.0f : 0.0f) * D_W_KG * L_M * G * sinf(theta + PI/3);
+
+    // float t_grav = t_grav_nm * TQ_NM_TO_UNIT;
+
+    /* ==================== 3) 合成 + 限幅 ==================== */
+    float t_ff = t_integ;// + t_grav;
+
+    /* 必须夹紧: G6220_Motor.c 的 float_to_uint 不做 clamp,
+     * 越界会在 uint12 里回绕成反向大力矩, 电机会猛冲 */
+    if (t_ff > G6220_T_MAX) t_ff = G6220_T_MAX;
+    if (t_ff < G6220_T_MIN) t_ff = G6220_T_MIN;
+
+    G6220s_Row.outTorque = t_ff;
 }
 
 /* 换弹序号 -> TIM1 通道映射 */
