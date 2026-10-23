@@ -34,7 +34,7 @@ extern USBD_HandleTypeDef hUsbDeviceFS;
 #define Darts_Len        482.5f
 #define Yaw_Len_To_Position  2048.0f
 #define Pitch_Len_To_Position  73728.0f
-
+#define Zero_To_Center_mm    4.0f
 
 /* 帧字段偏移与长度(与 DartMcuProtocol.hpp 对齐) */
 /* UpperCom_Version / UpperCom_Payload_Size 在 Protocol_UpperComputer.h 里定义 */
@@ -70,11 +70,11 @@ bool UpperCom_DataValid = false;  /* 上位机有效数据标志: 收到第一�
  */
 float Yaw_Position_To_Rad(float Position)
 {
-    return atanf(Position / Yaw_Len_To_Position / Darts_Len);
+    return atanf((Position / Yaw_Len_To_Position + Zero_To_Center_mm) / Darts_Len);
 }
 float Yaw_Rad_To_Position(float Rad)
 {
-    return (tanf(Rad + Yaw_Position_To_Rad(Yaw_GetPos())))  * Darts_Len * Yaw_Len_To_Position - Yaw_GetPos();
+    return (tanf(Rad + Yaw_Position_To_Rad(Yaw_GetPos())))  * Darts_Len * Yaw_Len_To_Position - Yaw_GetPos() - Zero_To_Center_mm;
 }
 float Pitch_mm_To_Position(float mm)
 {
