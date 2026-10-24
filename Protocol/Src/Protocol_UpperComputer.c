@@ -74,7 +74,7 @@ float Yaw_Position_To_Rad(float Position)
 }
 float Yaw_Rad_To_Position(float Rad)
 {
-    return (tanf(Rad + Yaw_Position_To_Rad(Yaw_GetPos())))  * Darts_Len * Yaw_Len_To_Position - Yaw_GetPos() - Zero_To_Center_mm;
+    return (tanf(Rad + Yaw_Position_To_Rad(Yaw_GetPos())))  * Darts_Len * Yaw_Len_To_Position - Yaw_GetPos() - Zero_To_Center_mm * Yaw_Len_To_Position;
 }
 float Pitch_mm_To_Position(float mm)
 {
