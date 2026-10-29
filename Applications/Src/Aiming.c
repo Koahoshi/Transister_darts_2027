@@ -116,11 +116,11 @@ float Pitch_GetPos(void)
  * 记为零点 zeroAngle, 之后所有位置坐标都以该点为原点。
  * ================================================================ */
 
-#define AIM_ZERO_YAW_SPD      500.0f    /* Yaw 顶开关转速 (RPM), 慢速靠近避免硬冲击 */
-#define AIM_ZERO_PITCH_SPD    2000.0f    /* Pitch 顶开关转速 (RPM) */
+#define AIM_ZERO_YAW_SPD      1000.0f    /* Yaw 顶开关转速 (RPM), 慢速靠近避免硬冲击 */
+#define AIM_ZERO_PITCH_SPD    3000.0f    /* Pitch 顶开关转速 (RPM) */
 #define AIM_ZERO_YAW_DIR      (-1.0f)      /* Yaw 顶向开关的方向, 反了就翻符号 */
 #define AIM_ZERO_PITCH_DIR    1.0f   /* Pitch 顶向开关的方向, 反了就翻符号 */
-#define AIM_ZERO_CUR_LIMIT    4000.0f   /* 标零期间输出电流限幅 (低于正常 SPD_MAXOUT) */
+#define AIM_ZERO_CUR_LIMIT    10000.0f   /* 标零期间输出电流限幅 (低于正常 SPD_MAXOUT) */
 
 /* 标零专用速度环 (独立于瞄准用的内环, 便于单独整定顶开关电流) */
 #define AIM_ZERO_SPD_KP       2.0f
