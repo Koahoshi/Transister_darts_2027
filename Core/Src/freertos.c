@@ -33,6 +33,7 @@
 #include "Task_RobotControl.h"
 #include "Protocol_UpperComputer.h"
 #include "Reload.h"
+#include "SBUS.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -211,7 +212,7 @@ void ALL_Init(void const * argument)
     CAN_IT_Init(&hcan1, Can1_Type);
     CAN_IT_Init(&hcan2, Can2_Type);
     delay_init(); // 初始化延时函数
-    DT7_Init();
+    SBUS_Init(&huart3);   // 遥控器: 天地飞 ET07 (SBUS, USART3), 取代原 DT7_Init()
     Collision_Init();
     vTaskDelete(StartTaskHandle); // 删除启动任务
     taskEXIT_CRITICAL();          // 退出临界区

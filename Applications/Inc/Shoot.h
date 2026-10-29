@@ -6,7 +6,7 @@
 #include "Servo.h"
 #include "tim.h"
 #include "Reload.h"
-#include "DT7.h"
+#include "SBUS.h"   /* 遥控器: 天地飞 ET07 (SBUS), 取代 DT7 */
 #include "Draw.h"
 #include "Protocol_UpperComputer.h"
 

@@ -23,7 +23,8 @@ void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size)
 
 		}
     if(huart->Instance == USART3){
-        DT7_RX_Finish = 1;
+        /* 遥控器接收: 天地飞 ET07 (SBUS), 取代原 DT7/DBUS */
+        SBUS_RX_Callback_Handler(Size);
     }
 
 }

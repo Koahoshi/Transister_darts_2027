@@ -266,18 +266,18 @@ void Check_G6220(void)
  */
 void G6220_Debug(void)
 {
-    static uint8_t s2_last = RC_SW_UP;
+    static uint8_t s2_last = SBUS_SW_HIGH;
 
-    /* s2 上拨 (上升沿): 保存当前为零点, 累计目标同步清零 */
-    if (RC_CtrlData.rc.s2 == RC_SW_UP && s2_last != RC_SW_UP)
+    /* s2 拨到高档 (上升沿): 保存当前为零点, 累计目标同步清零 */
+    if (sbus_rx_data.s2 == SBUS_SW_HIGH && s2_last != SBUS_SW_HIGH)
     {
         G6220_Save_Pos_Zero();
         G6220s_Row.outPosition = 0.0f;
     }
-    s2_last = RC_CtrlData.rc.s2;
+    s2_last = sbus_rx_data.s2;
 
-    /* ch0 推杆点动: 增量累加目标位置 (ch0 在 DT7 里已做过 ±10 死区) */
-    G6220s_Row.outPosition += (float)RC_CtrlData.rc.ch0 * G6220_DEBUG_CH0_RATIO;
+    /* jog 摇杆点动: 增量累加目标位置 (SBUS 解码时已做过 ±10 死区) */
+    G6220s_Row.outPosition += (float)sbus_rx_data.jog * G6220_DEBUG_CH0_RATIO;
 
     /* 夹紧在 MIT 位置量程内 (超范围会被 float_to_uint 回绕, 见上面说明) */
     if (G6220s_Row.outPosition > G6220_P_MAX) G6220s_Row.outPosition = G6220_P_MAX;

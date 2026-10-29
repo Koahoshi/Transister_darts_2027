@@ -8,7 +8,7 @@
 uint8_t Shoot_State = 1;   /* 1=就绪可发射, 0=换弹中 */
 static ShootPhase_t shoot_phase = SHOOT_IDLE;
 static uint32_t     shoot_tick  = 0;
-static uint8_t      last_s1     = RC_SW_UP;
+static uint8_t      last_s1     = SBUS_SW_HIGH;
 
 /* ================================================================
  * 卸弓 (De_Shoot)
@@ -102,8 +102,8 @@ void Shoot(void)
     switch (shoot_phase)
     {
     case SHOOT_IDLE:
-        /* 上升沿触发: s1 从非上挡跳到上挡的那一帧才发射, 按住不连发 */
-        if (RC_CtrlData.rc.s1 == RC_SW_UP && last_s1 != RC_SW_UP)
+        /* 上升沿触发: s1 从非高档跳到高档的那一帧才发射, 按住不连发 */
+        if (sbus_rx_data.s1 == SBUS_SW_HIGH && last_s1 != SBUS_SW_HIGH)
         {
             if (Shoot_State == 1)
             {
@@ -148,12 +148,12 @@ void Shoot(void)
         break;
     }
 
-    /* s1 从 3(RC_SW_MID) 拨到 2(RC_SW_DOWN): 请求卸弓 (下降沿, 只触发一次) */
-    if (RC_CtrlData.rc.s1 == RC_SW_DOWN && last_s1 == RC_SW_MID)
+    /* s1 从中档拨到低档: 请求卸弓 (下降沿, 只触发一次) */
+    if (sbus_rx_data.s1 == SBUS_SW_LOW && last_s1 == SBUS_SW_MID)
     {
         De_Shoot_Request();
     }
 
     /* 每帧记录当前 s1, 供下一帧上升沿判定 (全程跟踪, 不遗漏忙碌期间的拨杆) */
-    last_s1 = RC_CtrlData.rc.s1;
+    last_s1 = sbus_rx_data.s1;
 }

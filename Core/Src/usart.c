@@ -42,10 +42,14 @@ void MX_USART3_UART_Init(void)
 
   /* USER CODE END USART3_Init 1 */
   huart3.Instance = USART3;
+  /* 遥控器: 天地飞 ET07 (SBUS), 取代原 DT7/DBUS。
+   * SBUS 帧格式 100000 8E2: 9bit 字长 + 偶校验 = 8 数据位 + 1 校验位 (HAL 会把
+   * 校验位剥掉, DR[7:0] 就是数据), 2 停止位不变。
+   * 注意: 原来 DT7 用的是 9bit + 无校验, 只改校验位即可。 */
   huart3.Init.BaudRate = 100000;
   huart3.Init.WordLength = UART_WORDLENGTH_9B;
   huart3.Init.StopBits = UART_STOPBITS_2;
-  huart3.Init.Parity = UART_PARITY_NONE;
+  huart3.Init.Parity = UART_PARITY_EVEN;
   huart3.Init.Mode = UART_MODE_TX_RX;
   huart3.Init.HwFlowCtl = UART_HWCONTROL_NONE;
   huart3.Init.OverSampling = UART_OVERSAMPLING_16;

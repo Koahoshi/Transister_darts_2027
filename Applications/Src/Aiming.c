@@ -1,5 +1,5 @@
 #include "Aiming.h"
-#include "DT7.h"
+#include "SBUS.h"      /* 遥控器: 天地飞 ET07 (SBUS), 取代 DT7 */
 #include "Collision.h"
 #include "Protocol_UpperComputer.h"
 
@@ -73,7 +73,7 @@ float Pitch_GetPos(void)
 #define AIM_YAW_SPD_KALMAN_R    50.0f
 
 /* ================================================================
- * Pitch 串级双环控制参数 (M2006电机, DT7 ch3)
+ * Pitch 串级双环控制参数 (M2006电机, 遥控器左摇杆)
  * ================================================================ */
 #define AIM_PITCH_TARGET_ECD      0.0f   /* 上电后要转到的指定编码值(0~8191) */
 #define AIM_PITCH_WHEEL_SCALE     2.0f  /* 摇杆->目标角度每周期增益(越小越慢) */
@@ -116,11 +116,11 @@ float Pitch_GetPos(void)
  * 记为零点 zeroAngle, 之后所有位置坐标都以该点为原点。
  * ================================================================ */
 
-#define AIM_ZERO_YAW_SPD      500.0f    /* Yaw 顶开关转速 (RPM), 慢速靠近避免硬冲击 */
-#define AIM_ZERO_PITCH_SPD    2000.0f    /* Pitch 顶开关转速 (RPM) */
+#define AIM_ZERO_YAW_SPD      1000.0f    /* Yaw 顶开关转速 (RPM), 慢速靠近避免硬冲击 */
+#define AIM_ZERO_PITCH_SPD    3000.0f    /* Pitch 顶开关转速 (RPM) */
 #define AIM_ZERO_YAW_DIR      (-1.0f)      /* Yaw 顶向开关的方向, 反了就翻符号 */
 #define AIM_ZERO_PITCH_DIR    1.0f   /* Pitch 顶向开关的方向, 反了就翻符号 */
-#define AIM_ZERO_CUR_LIMIT    4000.0f   /* 标零期间输出电流限幅 (低于正常 SPD_MAXOUT) */
+#define AIM_ZERO_CUR_LIMIT    10000.0f   /* 标零期间输出电流限幅 (低于正常 SPD_MAXOUT) */
 
 /* 标零专用速度环 (独立于瞄准用的内环, 便于单独整定顶开关电流) */
 #define AIM_ZERO_SPD_KP       2.0f
@@ -263,7 +263,7 @@ void Aiming_SetZero(void)
 
 void Aiming_Yaw(void)
 {
-    // 多圈目标角: 首周期锁定当前 totalAngle 避免上电跳变, 之后由 DT7 ch1 增量累加(不再环绕)
+    // 多圈目标角: 首周期锁定当前 totalAngle 避免上电跳变, 之后由遥控器右摇杆增量累加(不再环绕)
     static float yaw_target = 0.0f;
     static uint8_t yaw_target_inited = 0;
     static float yaw_target_last = 0.0f;
@@ -276,7 +276,7 @@ void Aiming_Yaw(void)
     }
 
     // 每周期目标角增量, 并限幅到电机最大转速以内
-    float yaw_inc = (float)RC_CtrlData.rc.ch1 * AIM_YAW_WHEEL_SCALE;
+    float yaw_inc = (float)sbus_rx_data.yaw * AIM_YAW_WHEEL_SCALE;
     if (yaw_inc >  AIM_YAW_MAX_TARGET_INC) yaw_inc =  AIM_YAW_MAX_TARGET_INC;
     if (yaw_inc < -AIM_YAW_MAX_TARGET_INC) yaw_inc = -AIM_YAW_MAX_TARGET_INC;
     yaw_target += yaw_inc;
@@ -316,7 +316,7 @@ void Aiming_Yaw(void)
 
 void Aiming_Pitch(void)
 {
-    // 多圈目标角: 首周期锁定当前 totalAngle 避免上电跳变, 之后由 DT7 ch3 增量累加(不再环绕)
+    // 多圈目标角: 首周期锁定当前 totalAngle 避免上电跳变, 之后由遥控器左摇杆增量累加(不再环绕)
     static float pitch_target = 0.0f;
     static uint8_t pitch_target_inited = 0;
     static float pitch_target_last = 0.0f;
@@ -328,7 +328,7 @@ void Aiming_Pitch(void)
     }
 
     // 每周期目标角增量, 并限幅到电机最大转速以内
-    float pitch_inc = (float)RC_CtrlData.rc.ch3 * AIM_PITCH_WHEEL_SCALE;
+    float pitch_inc = (float)sbus_rx_data.pitch * AIM_PITCH_WHEEL_SCALE;
     if (pitch_inc >  AIM_PITCH_MAX_TARGET_INC) pitch_inc =  AIM_PITCH_MAX_TARGET_INC;
     if (pitch_inc < -AIM_PITCH_MAX_TARGET_INC) pitch_inc = -AIM_PITCH_MAX_TARGET_INC;
     pitch_target += pitch_inc;

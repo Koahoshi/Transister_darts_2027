@@ -23,6 +23,7 @@
 #include "Draw.h"
 #include "M3508_Motor.h"
 #include "Collision.h"
+#include "SBUS.h"   /* 遥控器: 天地飞 ET07 (SBUS), 取代原 DT7 */
 
 void Robot_Control(void const *argument);
 

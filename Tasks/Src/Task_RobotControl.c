@@ -32,7 +32,7 @@ void Robot_Control(void const *argument)
          /****************整合电流数据***************/
          uint8_t data1[8], data2[8];
         // DJI_VT13_Handle(); // 处理DJI_VT13遥控器数据
-        DT7_Handle();
+        SBUS_Handle();   /* 遥控器: 天地飞 ET07 (SBUS), 解码结果在 sbus_rx_data */
         Collision_Handle();
 
         /* 上电先标零: 两轴撞微动开关找零点, 完成后才进入正常瞄准 */
