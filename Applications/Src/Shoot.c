@@ -107,7 +107,7 @@ void Shoot(void)
         {
             if (Shoot_State == 1)
             {
-                //ServoSetAngle(&htim1, TIM_CHANNEL_4, SHOOT_SERVO_FIRE_ANGLE);
+                ServoSetAngle(&htim1, TIM_CHANNEL_4, SHOOT_SERVO_FIRE_ANGLE);
                 Draw_Done   = 0;               /* 新一轮: 清除完成标志 */
                 Reload_Done = 0;
                 shoot_tick  = HAL_GetTick();
@@ -120,7 +120,7 @@ void Shoot(void)
         if ((HAL_GetTick() - shoot_tick) >= SHOOT_HOLD_MS)
         {
             Shoot_State = 0;               /* 进入拉弓/换弹序列 */
-            //ServoSetAngle(&htim1, TIM_CHANNEL_4, 0);
+            ServoSetAngle(&htim1, TIM_CHANNEL_4, 0);
             shoot_phase = SHOOT_DRAW_BACK;
 
         }

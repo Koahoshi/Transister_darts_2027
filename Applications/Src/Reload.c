@@ -6,12 +6,15 @@
 #define RELOAD_SERVO1_IDLE_ANGLE  128    
 #define RELOAD_SERVO2_IDLE_ANGLE  123
 #define RELOAD_SERVO3_IDLE_ANGLE  123   
-#define SERVO_RELOAD_ANGLE        40   /* 换弹舵机角度 */
+#define SERVO_RELOAD_ANGLE        45   /* 换弹舵机角度 */
 #define RELOAD_G6220_WAIT_MS     2300  
 #define RELOAD_SERVO_WAIT_MS     1900  
 #define RELOAD_ELE_DOWN_MS       1700   
 #define RELOAD_SERVO_MOVE_MS     1200  
 #define RELOAD_STEP_DEG   1.04719f    /* 一步 ≈ 60° (弧度) */
+/* 第一次换弹的第一步少走的量 (弧度), 下一步自动补回来, 两次合计仍是 120°。
+ * 过冲大就加大，改这个值只影响第一次换弹的第一步。 */
+#define RELOAD_FIRST_STEP_TRIM  0.02f 
 #define RELOAD_KP         1.0f     /* MIT 位置增益 (范围 0~500) */
 #define RELOAD_KD         0.2f     /* MIT 速度阻尼 (范围 0~5) */
 #define RELOAD_TO_ZERO_KP 0.5f
@@ -62,6 +65,8 @@ static uint32_t      reload_tick  = 0;
 static float         reload_target_pos = 0.0f;  /* 累计目标位置 (rad), 相对上电零点 */
 static uint8_t       reload_times     = 0;      /* 已完成的换弹次数 (0..RELOAD_ADVANCE_TIMES) */
 static uint8_t       reload_zeroDrawn = 0;      /* 反转回零后是否已请求拉弓 */
+static uint8_t       reload_first_step = 1;     /* 1 = 下一次 Rotate_Step 是第一次换弹的第一步 */
+static float         reload_step_comp  = 0.0f;  /* 第一步少走的量, 下一步补回 */
 /**
  * @brief 换弹机构初始化: 使能 6220 电机, 舵机回待机角
  */
@@ -70,6 +75,8 @@ void Gimbal_Init(void)
     G6220_Enable();          /* 使能成功后电机指示灯由红变绿 */
   
     reload_target_pos = 0.0f;
+    reload_first_step = 1;      /* 每次上电的第一次换弹才走短的第一步 */
+    reload_step_comp  = 0.0f;
     G6220_Set_Rate();
     ServoSetAngle(&htim1, TIM_CHANNEL_1, RELOAD_SERVO1_IDLE_ANGLE);
     ServoSetAngle(&htim1, TIM_CHANNEL_2, RELOAD_SERVO2_IDLE_ANGLE);
@@ -189,7 +196,23 @@ uint32_t ReloadEleGPIO(uint16_t order){
  */
 void Reload_Rotate_Step(void)
 {
-    reload_target_pos += RELOAD_STEP_DEG;             /* 目标 +60° (逆时针) */
+    float step = RELOAD_STEP_DEG;
+
+    if (reload_first_step)
+    {
+        /* 第一次换弹的第一步走短一点, 抵掉起步时的过冲 */
+        step -= RELOAD_FIRST_STEP_TRIM;
+        reload_step_comp  += RELOAD_FIRST_STEP_TRIM;
+        reload_first_step  = 0;
+    }
+    else if (reload_step_comp != 0.0f)
+    {
+        /* 下一步把少走的补回来: 前两步合计仍是 2 × 60° = 120° */
+        step += reload_step_comp;
+        reload_step_comp = 0.0f;
+    }
+
+    reload_target_pos += step;                        /* 目标 +60° (逆时针) */
 
     G6220s_Row.outPosition = reload_target_pos;
 }
@@ -329,7 +352,9 @@ void Reload(void)
 
             G6220_To_Zero();          /* 精确落到 0 */
             G6220_Set_Rate();         /* 恢复换弹那套增益 */
-            Draw_RequestOnce();       /* 回零到位, 拉一次弓 */
+            /* 不再请求拉弓: 扣扳机后 Shoot_State=0 已经拉过一次, 这里再请求会拉第二次。
+             * 回零结束时 Draw_Done 已是 1, 下面的 else if (Draw_Done) 会直接通过。 */
+            // Draw_RequestOnce();
             reload_zeroDrawn = 1;
         }
         else if (Draw_Done)
