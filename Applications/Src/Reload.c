@@ -6,12 +6,12 @@
 #define RELOAD_SERVO1_IDLE_ANGLE  128    
 #define RELOAD_SERVO2_IDLE_ANGLE  123
 #define RELOAD_SERVO3_IDLE_ANGLE  123   
-#define SERVO_RELOAD_ANGLE        30   /* 换弹舵机角度 */
+#define SERVO_RELOAD_ANGLE        40   /* 换弹舵机角度 */
 #define RELOAD_G6220_WAIT_MS     2300  
-#define RELOAD_SERVO_WAIT_MS     1800  
-#define RELOAD_ELE_DOWN_MS       1500   
-#define RELOAD_SERVO_MOVE_MS     1000  
-#define RELOAD_STEP_DEG   1.05f    /* 一步 ≈ 60° (弧度) */
+#define RELOAD_SERVO_WAIT_MS     1900  
+#define RELOAD_ELE_DOWN_MS       1700   
+#define RELOAD_SERVO_MOVE_MS     1200  
+#define RELOAD_STEP_DEG   1.04719f    /* 一步 ≈ 60° (弧度) */
 #define RELOAD_KP         1.0f     /* MIT 位置增益 (范围 0~500) */
 #define RELOAD_KD         0.2f     /* MIT 速度阻尼 (范围 0~5) */
 #define RELOAD_TO_ZERO_KP 0.5f

@@ -24,9 +24,9 @@
 #define DRAW_POS_KI          0.0f
 #define DRAW_POS_KD          1.0f
 #define DRAW_POS_KF          0.0f
-#define DRAW_POS_MAXOUT      3000.0f                /* 外环输出硬限幅 = 目标速度上限 (RPM) */
+#define DRAW_POS_MAXOUT      5000.0f                /* 外环输出硬限幅 = 目标速度上限 (RPM) */
 #define DRAW_POS_INTLIMIT    400.0f                /* 外环积分限幅 (RPM) */
-#define DRAW_SPD_LIMIT       3000.0f                /* 期望最大转速限幅 (RPM) */
+#define DRAW_SPD_LIMIT       5000.0f                /* 期望最大转速限幅 (RPM) */
 
 /* --- 内环: 速度环 (RPM -> 电流) --- */
 #define DRAW_SPD_KP          10.0f
@@ -34,7 +34,7 @@
 #define DRAW_SPD_KD          0.1f
 #define DRAW_SPD_KF          0.2f
 #define DRAW_SPD_MAXOUT      ((float)M3508_MaxOutput)   /* 内环输出限幅 = 电流上限 */
-#define DRAW_SPD_INTLIMIT    5000.0f
+#define DRAW_SPD_INTLIMIT    7000.0f
 
 /* ================================================================
  * 上电标零 (Draw_SetZero) 参数
