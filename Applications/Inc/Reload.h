@@ -17,6 +17,7 @@
 void Gimbal_Init(void);
 void Reload(void);
 void G6220_Set_Rate(void);
+void G6220_BootZero(void);            /* 上电归零: 与第四次发射后回零同一斜坡速度 */
 void Reload_Rotate_Step(void);        /* 逆时针一步 +60° */
 void Reload_Rotate_Back_Step(void);   /* 顺时针一步 -60° (第 3 次换弹舵机3 收回后) */
 void G6220_To_Zero(void);
@@ -27,6 +28,10 @@ uint32_t ReloadServoAngle(uint16_t order);
 uint32_t ReloadEleGPIO(uint16_t order);
 
 extern uint8_t Reload_Done;   /* 1 = 换弹完成 */
+
+/* 调试开关: 置 1 后只操作 G6220 (摇杆点动 / s2 存零点),
+ * 拉弓、发射、换弹状态机全部不跑。调试器里直接改变量, 不用重新编译。 */
+extern volatile uint8_t reload_debug;
 
 
 typedef enum

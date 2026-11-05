@@ -49,21 +49,33 @@ void Robot_Control(void const *argument)
 
 
 
-        /* 上电先标零: 两电机撞平行板找零点, 完成后才进入正常拉弓/发射 */
-        if (!Draw_ZeroDone)
+        /* 上电归零: 从实际角按第四次发射后回零的斜坡速度走到 0, 走完前优先占用 6220 目标 */
+        G6220_BootZero();
+
+        if (reload_debug)
         {
-            Draw_SetZero();
+            /* 调试模式: 只操作 6220 (右摇杆点动 / s2 存零点),
+             * 拉弓、发射、换弹状态机全部不跑, 拉弓电机电流保持 0 */
+            G6220_Debug();
         }
         else
         {
-            Shoot();
-            Draw();     /* 拉弓状态机: 上电自动拉弓一次 + 发射流程里推进 */
-            De_Shoot(); /* 卸弓状态机: s1 由 3 拨到 2 时请求, 只改 targetAngle, 必须在 Draw() 之后 */
-            M3508_Array[Draw_Left].outCurrent  = Draw_CascadeCtrl(&M3508_Array[Draw_Left],  Draw_Left);
-            M3508_Array[Draw_Right].outCurrent = Draw_CascadeCtrl(&M3508_Array[Draw_Right], Draw_Right);
+            /* 上电先标零: 两电机撞平行板找零点, 完成后才进入正常拉弓/发射 */
+            if (!Draw_ZeroDone)
+            {
+                Draw_SetZero();
+            }
+            else
+            {
+                Shoot();
+                Draw();     /* 拉弓状态机: 上电自动拉弓一次 + 发射流程里推进 */
+                De_Shoot(); /* 卸弓状态机: s1 由 3 拨到 2 时请求, 只改 targetAngle, 必须在 Draw() 之后 */
+                M3508_Array[Draw_Left].outCurrent  = Draw_CascadeCtrl(&M3508_Array[Draw_Left],  Draw_Left);
+                M3508_Array[Draw_Right].outCurrent = Draw_CascadeCtrl(&M3508_Array[Draw_Right], Draw_Right);
+            }
+            //G6220_Debug();
         }
-        //G6220_Debug();
-
+        G6220_TorqueCalc();
         G6220_setParameter(G6220s_Row.outPosition, G6220s_Row.outSpeed, G6220s_Row.outKp, G6220s_Row.outKd, G6220s_Row.outTorque, data2);
         M3508_setCurrent(M3508_Array[Draw_Left].outCurrent, M3508_Array[Draw_Right].outCurrent, 0, 0, data1);
         /****************发送电流数据***************/

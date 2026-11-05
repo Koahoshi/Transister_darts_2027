@@ -267,7 +267,7 @@ void Check_G6220(void)
 void G6220_Debug(void)
 {
     static uint8_t s2_last = RC_SW_UP;
-
+    static uint8_t s1_last = RC_SW_UP;
     /* s2 上拨 (上升沿): 保存当前为零点, 累计目标同步清零 */
     if (RC_CtrlData.rc.s2 == RC_SW_UP && s2_last != RC_SW_UP)
     {
@@ -275,9 +275,16 @@ void G6220_Debug(void)
         G6220s_Row.outPosition = 0.0f;
     }
     s2_last = RC_CtrlData.rc.s2;
-
-    /* ch0 推杆点动: 增量累加目标位置 (ch0 在 DT7 里已做过 ±10 死区) */
-    G6220s_Row.outPosition += (float)RC_CtrlData.rc.ch0 * G6220_DEBUG_CH0_RATIO;
+    
+    if (RC_CtrlData.rc.s1 == RC_SW_UP && s1_last != RC_SW_UP)
+    {
+        G6220s_Row.outPosition += 1.047f;
+    }
+    if (RC_CtrlData.rc.s1 == RC_SW_DOWN && s1_last != RC_SW_DOWN)
+    {
+        G6220s_Row.outPosition -= 1.047f;
+    }
+    s1_last = RC_CtrlData.rc.s1;
 
     /* 夹紧在 MIT 位置量程内 (超范围会被 float_to_uint 回绕, 见上面说明) */
     if (G6220s_Row.outPosition > G6220_P_MAX) G6220s_Row.outPosition = G6220_P_MAX;

@@ -15,8 +15,8 @@
 /* 第一次换弹的第一步少走的量 (弧度), 下一步自动补回来, 两次合计仍是 120°。
  * 过冲大就加大，改这个值只影响第一次换弹的第一步。 */
 #define RELOAD_FIRST_STEP_TRIM  0.02f 
-#define RELOAD_KP         1.0f     /* MIT 位置增益 (范围 0~500) */
-#define RELOAD_KD         0.2f     /* MIT 速度阻尼 (范围 0~5) */
+#define RELOAD_KP         1.3f     /* MIT 位置增益 (范围 0~500) */
+#define RELOAD_KD         0.25f     /* MIT 速度阻尼 (范围 0~5) */
 #define RELOAD_TO_ZERO_KP 0.5f
 #define RELOAD_TO_ZERO_KD 0.1f
 
@@ -26,7 +26,7 @@
 #define RELOAD_TO_ZERO_SPEED   2.0f                            /* rad/s, 4.19 rad 约 2.1 秒转完 */
 #define RELOAD_TO_ZERO_STEP    (RELOAD_TO_ZERO_SPEED / 500.0f) /* 每周期步长 (控制周期 2ms = 500Hz) */
 
-#define RELOAD_REACH_ERR 0.05f/* 到位判断误差 (弧度) */
+#define RELOAD_REACH_ERR 0.03f/* 到位判断误差 (弧度) */
 
 /* 换弹行程 (逆时针为正 / 顺时针为负):
  *   第 1、2 次换弹: 各逆时针 120° (2 步 × 60°), 依次停在 120° / 240°;
@@ -40,9 +40,9 @@
 #define TQ_DT            0.002f    /* 控制周期 (s), 对应 Task_RobotControl 的 2ms */
 
 /* ---- 积分分量 ---- */
-#define TQ_KI            0.02f     /* 积分增益 (映射值 / (rad·s)) */
-#define TQ_INT_LIMIT     2.0f      /* 积分器限幅 (rad·s), 抗饱和 */
-#define TQ_INT_SEP       0.30f     /* 积分分离阈值 (rad): |err| 超过它就不积分。
+#define TQ_KI            0.5f     /* 积分增益 (映射值 / (rad·s)) */
+#define TQ_INT_LIMIT     5.0f      /* 积分器限幅 (rad·s), 抗饱和 */
+#define TQ_INT_SEP       0.70f     /* 积分分离阈值 (rad): |err| 超过它就不积分。
                                     * 换弹一步是 1.05 rad 的大阶跃, 阶跃期间必须停积分,
                                     * 否则积到天上, 到位后会冲过头。 */
 
@@ -60,6 +60,14 @@
 uint16_t Servo_order = 1;
 uint16_t Ele_order = 1;
 uint8_t  Reload_Done = 0;
+
+
+
+
+volatile uint8_t reload_debug = 1;   /* 1 = 仅调试 6220: 只跑 G6220_Debug, 不跑换弹/拉弓
+                                      * volatile: 保证每周期从内存重读, 调试器可在线改 */
+
+
 static ReloadPhase_t reload_phase = RELOAD_IDLE;
 static uint32_t      reload_tick  = 0;
 static float         reload_target_pos = 0.0f;  /* 累计目标位置 (rad), 相对上电零点 */
@@ -67,6 +75,8 @@ static uint8_t       reload_times     = 0;      /* 已完成的换弹次数 (0..
 static uint8_t       reload_zeroDrawn = 0;      /* 反转回零后是否已请求拉弓 */
 static uint8_t       reload_first_step = 1;     /* 1 = 下一次 Rotate_Step 是第一次换弹的第一步 */
 static float         reload_step_comp  = 0.0f;  /* 第一步少走的量, 下一步补回 */
+static uint8_t       boot_zero_armed  = 0;      /* 上电归零: 是否已从实际角接管目标 */
+static uint8_t       boot_zero_done   = 0;      /* 上电归零: 斜坡是否已走完 */
 /**
  * @brief 换弹机构初始化: 使能 6220 电机, 舵机回待机角
  */
@@ -98,6 +108,60 @@ void G6220_Set_Rate(void)
     G6220s_Row.outKp       = RELOAD_KP;
     G6220s_Row.outKd       = RELOAD_KD;
     G6220s_Row.outTorque   = 0.0f;
+}
+
+/**
+ * @brief 上电归零 (非阻塞, 需在控制循环里每 2ms 调一次, 放在 setParameter 之前)
+ *
+ * @note  上电时机构可能停在上次运行的任意角度。原来 Gimbal_Init 直接把目标设成 0,
+ *        Kp=2.0 会以最大力矩一步冲回零点。这里改成和第四次发射后回零
+ *        完全相同的斜坡: 目标从当前实际角按 RELOAD_TO_ZERO_SPEED 走到 0,
+ *        增益也用同一套 RELOAD_TO_ZERO_KP/KD, 速度和冲击都与那次一致。
+ *        走完后恢复换弹增益, reload_target_pos 已归 0, 不影响后续换弹。
+ */
+void G6220_BootZero(void)
+{
+    if (boot_zero_done)
+    {
+        return;
+    }
+
+    if (!boot_zero_armed)
+    {
+        /* 必须先收到至少一帧反馈, realAngle 才是真实位置 (默认值 0 会造成假归零)。
+         * InfoUpdateFlag 在 G6220_getInfo 里置 1 后不再清除, 正好当"已收到反馈"用。 */
+        if (!G6220s_Row.InfoUpdateFlag)
+        {
+            return;
+        }
+        boot_zero_armed      = 1;
+        reload_target_pos    = G6220s_Row.realAngle;
+        G6220s_Row.outKp     = RELOAD_TO_ZERO_KP;
+        G6220s_Row.outKd     = RELOAD_TO_ZERO_KD;
+        G6220s_Row.outSpeed  = 0.0f;
+        G6220s_Row.outTorque = 0.0f;
+    }
+
+    /* 与 RELOAD_TO_ZERO 同一斜坡步长/速度 */
+    if (reload_target_pos > 0.0f)
+    {
+        reload_target_pos -= RELOAD_TO_ZERO_STEP;
+        if (reload_target_pos < 0.0f) reload_target_pos = 0.0f;
+    }
+    else if (reload_target_pos < 0.0f)
+    {
+        reload_target_pos += RELOAD_TO_ZERO_STEP;
+        if (reload_target_pos > 0.0f) reload_target_pos = 0.0f;
+    }
+
+    G6220s_Row.outPosition = reload_target_pos;
+
+    if (reload_target_pos == 0.0f)
+    {
+        G6220_To_Zero();      /* 精确落到 0 */
+        G6220_Set_Rate();     /* 恢复换弹增益 (与第四次发射后回零收尾一致) */
+        boot_zero_done = 1;
+    }
 }
 
 /* ================================================================
