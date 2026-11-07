@@ -64,7 +64,7 @@ uint8_t  Reload_Done = 0;
 
 
 
-volatile uint8_t reload_debug = 1;   /* 1 = 仅调试 6220: 只跑 G6220_Debug, 不跑换弹/拉弓
+volatile uint8_t reload_debug = 0;   /* 1 = 仅调试 6220: 只跑 G6220_Debug, 不跑换弹/拉弓
                                       * volatile: 保证每周期从内存重读, 调试器可在线改 */
 
 
