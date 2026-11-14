@@ -6,7 +6,8 @@
 #define RELOAD_SERVO1_IDLE_ANGLE  128    
 #define RELOAD_SERVO2_IDLE_ANGLE  123
 #define RELOAD_SERVO3_IDLE_ANGLE  123   
-#define SERVO_RELOAD_ANGLE        45   /* 换弹舵机角度 */
+#define SERVO_RELOAD_ANGLE        50   /* 换弹舵机放下角度 */
+#define SERVO_RELOAD_DONE_ANGLE   90    /* 换弹舵机回位角度 */
 #define RELOAD_G6220_WAIT_MS     2300  
 #define RELOAD_SERVO_WAIT_MS     1900  
 #define RELOAD_ELE_DOWN_MS       1700   
@@ -47,7 +48,7 @@
                                     * 否则积到天上, 到位后会冲过头。 */
 
 /* ---- 重力补偿: 只算末端镖体 ---- */
-#define D_W_KG  0.0f      /* 单镖体重量 (kg) */
+#define D_W_KG  0.093f      /* 单镖体重量 (kg) */
 #define L_M    0.0f      /* 单镖体质心距旋转轴距离 (m) */
 #define G      9.81f     /* 重力加速度 (m/s²) */
 /* ---- N·m -> MIT 力矩映射值 ---- */
@@ -358,13 +359,13 @@ void Reload(void)
         if ((HAL_GetTick() - reload_tick) >= RELOAD_ELE_DOWN_MS)
         {
             HAL_GPIO_TogglePin(GPIOB, ReloadEleGPIO(Ele_order));
-            reload_phase = RELOAD_SERVO_BACK;
+            reload_phase = RELOAD_SERVO_DONE;
         }
         break;
-    case RELOAD_SERVO_BACK:
+    case RELOAD_SERVO_DONE:
         if ((HAL_GetTick() - reload_tick) >= RELOAD_SERVO_WAIT_MS)
         {
-            ServoSetAngle(&htim1, ReloadServoChannel(Servo_order), ReloadServoAngle(Servo_order));
+            ServoSetAngle(&htim1, ReloadServoChannel(Servo_order), ReloadServoAngle(Servo_order) - SERVO_RELOAD_DONE_ANGLE);
             reload_phase = RELOAD_WAIT;
         }
         break;
@@ -372,6 +373,7 @@ void Reload(void)
     case RELOAD_WAIT:
         if ((HAL_GetTick() - reload_tick) >= RELOAD_G6220_WAIT_MS)
         {
+            ServoSetAngle(&htim1, ReloadServoChannel(Servo_order), ReloadServoAngle(Servo_order));
             reload_times++;                    /* 本次换弹动作完成 */
             Servo_order++;
             Ele_order++;

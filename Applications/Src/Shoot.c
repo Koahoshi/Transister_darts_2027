@@ -2,7 +2,7 @@
 
 
 /* 发射舵机 (TIM1 CH4) 参数 */
-#define SHOOT_SERVO_FIRE_ANGLE  60    /* 发射角度 (扳机按下) */
+#define SHOOT_SERVO_FIRE_ANGLE  50    /* 发射角度 (扳机按下) */
 #define SHOOT_HOLD_MS           1500  /* 发射后保持时间 (非阻塞) */
 
 uint8_t Shoot_State = 1;   /* 1=就绪可发射, 0=换弹中 */
