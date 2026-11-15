@@ -48,11 +48,17 @@
                                     * 否则积到天上, 到位后会冲过头。 */
 
 /* ---- 重力补偿: 只算末端镖体 ---- */
-#define D_W_KG  0.093f      /* 单镖体重量 (kg) */
-#define L_M    0.0f      /* 单镖体质心距旋转轴距离 (m) */
+#define D_W_KG  0.15f      /* 单镖体重量 (kg) */
+#define L_M    0.2f      /* 单镖体质心距旋转轴距离 (m) */
 #define G      9.81f     /* 重力加速度 (m/s²) */
-/* ---- N·m -> MIT 力矩映射值 ---- */
-#define TQ_NM_TO_UNIT    1.0f      /* 映射值 = N·m × 该系数      <-- 待标定 */
+
+/* ---- N·m -> MIT 力矩映射值 ----
+ * MIT 的 t_ff 是归一化值: -G6220_T_MAX ~ +G6220_T_MAX (±200) 对应电机手册的
+ * ±T_MAX_NM。所以 1 个映射值 = T_MAX_NM/200 N·m, 换算系数 = 200 / T_MAX_NM。
+ * 手册: 峰值 2.7 N·m, 额定 1.3 N·m。MIT 映射用的是满量程(峰值);
+ * 若实测补偿量明显偏大一倍, 说明固件用的是额定值, 把 2.7f 改成 1.3f。 */
+#define G6220_T_MAX_NM   2.7f
+#define TQ_NM_TO_UNIT    7.0f  
 
 
 #define PI 3.14159265358979323846f
@@ -113,12 +119,6 @@ void G6220_Set_Rate(void)
 
 /**
  * @brief 上电归零 (非阻塞, 需在控制循环里每 2ms 调一次, 放在 setParameter 之前)
- *
- * @note  上电时机构可能停在上次运行的任意角度。原来 Gimbal_Init 直接把目标设成 0,
- *        Kp=2.0 会以最大力矩一步冲回零点。这里改成和第四次发射后回零
- *        完全相同的斜坡: 目标从当前实际角按 RELOAD_TO_ZERO_SPEED 走到 0,
- *        增益也用同一套 RELOAD_TO_ZERO_KP/KD, 速度和冲击都与那次一致。
- *        走完后恢复换弹增益, reload_target_pos 已归 0, 不影响后续换弹。
  */
 void G6220_BootZero(void)
 {
@@ -189,34 +189,34 @@ void G6220_BootZero(void)
 void G6220_TorqueCalc(void)
 {
 
-    static float integ = 0.0f;   /* 积分累加器 (rad·s), 仅本函数内部使用 */
-    //uint8_t Left_num = 3-reload_times;
+    //static float integ = 0.0f;   /* 积分累加器 (rad·s), 仅本函数内部使用 */
+    uint8_t Left_num = 3-reload_times;
     /* ==================== 1) 积分分量 ==================== */
-    float err = G6220s_Row.outPosition - G6220s_Row.realAngle;   /* 位置误差 (rad) */
+    // float err = G6220s_Row.outPosition - G6220s_Row.realAngle;   /* 位置误差 (rad) */
 
-    if (fabsf(err) > TQ_INT_SEP)
-    {
-        integ = 0.0f;            /* 大阶跃 (换弹一步 1.05 rad): 清积分, 防止绕死 */
-    }
-    else
-    {
-        integ += err * TQ_DT;
-        if (integ >  TQ_INT_LIMIT) integ =  TQ_INT_LIMIT;
-        if (integ < -TQ_INT_LIMIT) integ = -TQ_INT_LIMIT;
-    }
+    // if (fabsf(err) > TQ_INT_SEP)
+    // {
+    //     integ = 0.0f;            /* 大阶跃 (换弹一步 1.05 rad): 清积分, 防止绕死 */
+    // }
+    // else
+    // {
+    //     integ += err * TQ_DT;
+    //     if (integ >  TQ_INT_LIMIT) integ =  TQ_INT_LIMIT;
+    //     if (integ < -TQ_INT_LIMIT) integ = -TQ_INT_LIMIT;
+    // }
 
-    float t_integ = TQ_KI * integ;
+    // float t_integ = TQ_KI * integ;
 
     /* ==================== 2) 重力补偿分量 ==================== */
-    // float theta = G6220s_Row.realAngle;   /* 机构实际角 (rad) */
-    // float t_grav_nm = (Left_num >= 3 ? 1.0f : 0.0f) * D_W_KG * L_M * G * sinf(theta - PI/3) 
-    //                 + (Left_num >= 2 ? 1.0f : 0.0f) * D_W_KG * L_M * G * sinf(theta) 
-    //                 + (Left_num >= 1 ? 1.0f : 0.0f) * D_W_KG * L_M * G * sinf(theta + PI/3);
+    float theta = G6220s_Row.realAngle;   /* 机构实际角 (rad) */
+    float t_grav_nm = (Left_num >= 3 ? 1.0f : 0.0f) * D_W_KG * L_M * G * sinf(theta - PI/3) 
+                    + (Left_num >= 2 ? 1.0f : 0.0f) * D_W_KG * L_M * G * sinf(theta - PI) 
+                    + (Left_num >= 1 ? 1.0f : 0.0f) * D_W_KG * L_M * G * sinf(theta + PI/3);
 
-    // float t_grav = t_grav_nm * TQ_NM_TO_UNIT;
+    float t_grav = t_grav_nm * TQ_NM_TO_UNIT;
 
     /* ==================== 3) 合成 + 限幅 ==================== */
-    float t_ff = t_integ;// + t_grav;
+    float t_ff = t_grav;
 
     /* 必须夹紧: G6220_Motor.c 的 float_to_uint 不做 clamp,
      * 越界会在 uint12 里回绕成反向大力矩, 电机会猛冲 */
