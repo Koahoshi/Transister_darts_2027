@@ -6,7 +6,7 @@
 #define RELOAD_SERVO1_IDLE_ANGLE  128    
 #define RELOAD_SERVO2_IDLE_ANGLE  123
 #define RELOAD_SERVO3_IDLE_ANGLE  123   
-#define SERVO_RELOAD_ANGLE        50   /* 换弹舵机放下角度 */
+#define SERVO_RELOAD_ANGLE        55   /* 换弹舵机放下角度 */
 #define SERVO_RELOAD_DONE_ANGLE   90    /* 换弹舵机回位角度 */
 #define RELOAD_G6220_WAIT_MS     2300  
 #define RELOAD_SERVO_WAIT_MS     1900  
