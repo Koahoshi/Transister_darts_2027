@@ -109,6 +109,12 @@ void Shoot(void)
             {
                 ServoSetAngle(&htim1, TIM_CHANNEL_4, SHOOT_SERVO_FIRE_ANGLE);
                 Draw_Done   = 0;               /* 新一轮: 清除完成标志 */
+                /* [临时] 扣扳机时上电待机动作可能还停在 DRAW_RESET:
+                 * 不清回 DRAW_IDLE 的话, 那次复位完成会把 Draw_Done 重新置 1,
+                 * 本轮拉弓就不会启动 → SHOOT_DRAW_BACK 永远等不到 DRAW_RESET,
+                 * 第一次扣扳机后换弹流程不触发。
+                 * 强制回空闲, 让本轮拉弓一定从 DRAW_BACK 完整走一遍。 */
+                draw_phase  = DRAW_IDLE;
                 Reload_Done = 0;
                 shoot_tick  = HAL_GetTick();
                 shoot_phase = SHOOT_HOLD;

@@ -8,10 +8,10 @@
 #define RELOAD_SERVO3_IDLE_ANGLE  123   
 #define SERVO_RELOAD_ANGLE        55   /* 换弹舵机放下角度 */
 #define SERVO_RELOAD_DONE_ANGLE   90    /* 换弹舵机回位角度 */
-#define RELOAD_G6220_WAIT_MS     2300  
-#define RELOAD_SERVO_WAIT_MS     1900  
-#define RELOAD_ELE_DOWN_MS       1700   
-#define RELOAD_SERVO_MOVE_MS     1200  
+#define RELOAD_G6220_WAIT_MS     2600  
+#define RELOAD_SERVO_WAIT_MS     2200  
+#define RELOAD_ELE_DOWN_MS       2000   
+#define RELOAD_SERVO_MOVE_MS     1500  
 #define RELOAD_STEP_DEG   1.04719f    /* 一步 ≈ 60° (弧度) */
 /* 第一次换弹的第一步少走的量 (弧度), 下一步自动补回来, 两次合计仍是 120°。
  * 过冲大就加大，改这个值只影响第一次换弹的第一步。 */

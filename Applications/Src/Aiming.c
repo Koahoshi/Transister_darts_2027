@@ -86,9 +86,9 @@ float Pitch_GetPos(void)
 #define AIM_PITCH_POS_KI          0.0f
 #define AIM_PITCH_POS_KD          0.1f
 #define AIM_PITCH_POS_KF          0.0f   /* 多圈阶跃目标时禁用前馈, 避免大目标跳变尖峰 */
-#define AIM_PITCH_POS_MAXOUT      4500.0f   /* 外环输出硬限幅 = 目标速度上限(RPM) */
+#define AIM_PITCH_POS_MAXOUT      6500.0f   /* 外环输出硬限幅 = 目标速度上限(RPM) */
 #define AIM_PITCH_POS_INTLIMIT    800.0f    /* 外环积分限幅(RPM) */
-#define AIM_PITCH_SPD_LIMIT       4500.0f    /* 期望最大转速限幅(RPM), 显式夹目标速度 */
+#define AIM_PITCH_SPD_LIMIT       6500.0f    /* 期望最大转速限幅(RPM), 显式夹目标速度 */
 
 /* --- 内环: 速度环 (速度 -> 电流) --- */
 #define AIM_PITCH_SPD_KP          10.0f
@@ -117,7 +117,7 @@ float Pitch_GetPos(void)
  * ================================================================ */
 
 #define AIM_ZERO_YAW_SPD      1000.0f    /* Yaw 顶开关转速 (RPM), 慢速靠近避免硬冲击 */
-#define AIM_ZERO_PITCH_SPD    3000.0f    /* Pitch 顶开关转速 (RPM) */
+#define AIM_ZERO_PITCH_SPD    6000.0f    /* Pitch 顶开关转速 (RPM) */
 #define AIM_ZERO_YAW_DIR      (-1.0f)      /* Yaw 顶向开关的方向, 反了就翻符号 */
 #define AIM_ZERO_PITCH_DIR    1.0f   /* Pitch 顶向开关的方向, 反了就翻符号 */
 #define AIM_ZERO_CUR_LIMIT    10000.0f   /* 标零期间输出电流限幅 (低于正常 SPD_MAXOUT) */
