@@ -71,7 +71,6 @@ uint8_t     Draw_Done     = 0;
 uint8_t     Draw_ZeroDone = 0;
 uint8_t     Draw_ZeroTimeout = 0;     /* 1 = 标零超时, 已强制停机 (调试观察用) */
 static uint8_t Draw_PowerOnReq = 1;   /* 上电标零完成后自动拉弓一次 */
-static uint8_t Draw_StandbyReq = 1;   /* [临时] 上电标零完成后只去待机位, 不自动拉弓 */
 
 /**
  * @brief 上电标零 (非阻塞, 需周期调用, 完成前不要跑正常拉弓)
@@ -255,19 +254,8 @@ void Draw(void)
     switch (draw_phase)
     {
     case DRAW_IDLE:
-        /* [临时] 上电标零完成后直接去待机位 (DRAW_IDLE_ANGLE), 不自动拉弓 */
-        if (Draw_StandbyReq && !Draw_Done)
-        {
-            Draw_StandbyReq = 0;
-            Draw_PowerOnReq = 0;   /* 同时撤掉原有的上电自动拉弓请求 */
-            for (int i = 0; i < TotalNum; i++)
-            {
-                PID_Advanced_Clear(&Draw_PosPID[i]);
-                PID_Advanced_Clear(&Draw_SpdPID[i]);
-            }
-            draw_phase = DRAW_RESET;   /* 复用复位流程, 目标就是 DRAW_IDLE_ANGLE */
-        }
-        else if ((Shoot_State == 0 || Draw_PowerOnReq) && !Draw_Done)   /* 原逻辑: 上电自动拉弓一次 或 收到拉弓请求 */
+        /* 上电自动拉弓一次; 之后由 Shoot_State == 0 (发射后) 或 Draw_RequestOnce 触发 */
+        if ((Shoot_State == 0 || Draw_PowerOnReq) && !Draw_Done)
         {
             Draw_PowerOnReq = 0;   /* 上电自动拉弓只触发一次, 之后靠 Shoot_State */
             /* 清 PID 积分/微分残留, 避免新周期起步冲击 */

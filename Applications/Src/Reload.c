@@ -8,8 +8,8 @@
 #define RELOAD_SERVO3_IDLE_ANGLE  123   
 #define SERVO_RELOAD_ANGLE        55   /* 换弹舵机放下角度 */
 #define SERVO_RELOAD_DONE_ANGLE   90    /* 换弹舵机回位角度 */
-#define RELOAD_G6220_WAIT_MS     2600  
-#define RELOAD_SERVO_WAIT_MS     2200  
+#define RELOAD_G6220_WAIT_MS     3000  
+#define RELOAD_SERVO_WAIT_MS     2500  
 #define RELOAD_ELE_DOWN_MS       2000   
 #define RELOAD_SERVO_MOVE_MS     1500  
 #define RELOAD_STEP_DEG   1.04719f    /* 一步 ≈ 60° (弧度) */
@@ -67,11 +67,12 @@
 uint16_t Servo_order = 1;
 uint16_t Ele_order = 1;
 uint8_t  Reload_Done = 0;
+uint8_t  Left_num    = 3;   /* 当前通电的电磁铁数量 (3~0), 重力补偿和调试模拟都用它 */
 
 
 
 
-volatile uint8_t reload_debug = 0;   /* 1 = 仅调试 6220: 只跑 G6220_Debug, 不跑换弹/拉弓
+volatile uint8_t reload_debug = 1;   /* 1 = 仅调试 6220: 只跑 G6220_Debug, 不跑换弹/拉弓
                                       * volatile: 保证每周期从内存重读, 调试器可在线改 */
 
 
@@ -102,6 +103,7 @@ void Gimbal_Init(void)
     HAL_GPIO_WritePin(GPIOB, GPIO_PIN_12, GPIO_PIN_SET);
     HAL_GPIO_WritePin(GPIOB, GPIO_PIN_13, GPIO_PIN_SET);
     HAL_GPIO_WritePin(GPIOB, GPIO_PIN_14, GPIO_PIN_SET);
+    Left_num   = 3;          /* 上电三路电磁铁全部通电 */
 
 }
 
@@ -190,7 +192,7 @@ void G6220_TorqueCalc(void)
 {
 
     //static float integ = 0.0f;   /* 积分累加器 (rad·s), 仅本函数内部使用 */
-    uint8_t Left_num = 3-reload_times;
+    /* Left_num: 通电电磁铁数 = 还在吸住的镖数, 由 Gimbal_Init/换弹流程/调试函数维护 */
     /* ==================== 1) 积分分量 ==================== */
     // float err = G6220s_Row.outPosition - G6220s_Row.realAngle;   /* 位置误差 (rad) */
 
@@ -211,7 +213,7 @@ void G6220_TorqueCalc(void)
     float theta = G6220s_Row.realAngle;   /* 机构实际角 (rad) */
     float t_grav_nm = (Left_num >= 3 ? 1.0f : 0.0f) * D_W_KG * L_M * G * sinf(theta - PI/3) 
                     + (Left_num >= 2 ? 1.0f : 0.0f) * D_W_KG * L_M * G * sinf(theta - PI) 
-                    + (Left_num >= 1 ? 1.0f : 0.0f) * D_W_KG * L_M * G * sinf(theta + PI/3);
+                    + (Left_num >= 2 ? 1.0f : 0.0f) * D_W_KG * L_M * G * sinf(theta + PI/3);
 
     float t_grav = t_grav_nm * TQ_NM_TO_UNIT;
 
@@ -359,6 +361,7 @@ void Reload(void)
         if ((HAL_GetTick() - reload_tick) >= RELOAD_ELE_DOWN_MS)
         {
             HAL_GPIO_TogglePin(GPIOB, ReloadEleGPIO(Ele_order));
+            if (Left_num > 0) Left_num--;          /* 断掉一路, 通电数减 1 */
             reload_phase = RELOAD_SERVO_DONE;
         }
         break;
@@ -430,6 +433,7 @@ void Reload(void)
             HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_12);
             HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_13);
             HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_14);
+            Left_num    = 3;          /* 三路重新上电 */
             reload_phase = RELOAD_IDLE;
         }
         break;

@@ -10,6 +10,7 @@
  * @note  
  */
 #include "G6220_Motor.h"
+#include "Reload.h"     
 
 
 
@@ -252,13 +253,18 @@ void Check_G6220(void)
  */
 #define G6220_DEBUG_CH0_RATIO   0.000005f
 
+/* 调试模式斜坡归零速度: 2 rad/s, 控制周期 2ms -> 每周期 0.004 rad */
+#define G6220_ZERO_RAMP_STEP    (2.0f / 500.0f)
+
 /**
- * @brief  G6220 调试函数 (摇杆点动 + 拨杆保存零点)
+ * @brief  G6220 调试函数 (步进 + 按次数断电磁铁 + 斜坡归零)
  *
  * @note   需周期调用 (与 G6220_setParameter 同一循环, 建议 2ms)。
- *         - ch0 推杆: outPosition 增量累加, 松手停住 (点动)。
- *           增量式, 保存零点后从 0 重新累计, 不会跳。
+ *         - s1 上拨 (上升沿): 目标 +60°, 并按次数断开电磁铁:
+ *           第 2/4/6 次分别断 1/2/3 号; 第 7 次起 三路电磁铁重新上电、6220 斜坡归零、计数清零。
+ *         - s1 下拨 (下降沿): 目标 -60° (手动回退, 不影响计数)。
  *         - s2 上拨 (上升沿): 把当前位置保存为零点, 累计目标同步清零。
+ *         - 归零用斜坡: 每 2ms 走 G6220_ZERO_RAMP_STEP (2 rad/s), 不直接跳目标。
  *
  *         注意: 增量累加久了 outPosition 会超出 MIT 量程 ±12.5 rad,
  *         而 float_to_uint 不做限幅, 超范围会在 uint16 里回绕成反向大角度,
@@ -266,6 +272,8 @@ void Check_G6220(void)
  */
 void G6220_Debug(void)
 {
+    static uint8_t up_count = 0;        /* s1 上拨次数 */
+    static uint8_t zeroing  = 0;        /* 1 = 正在斜坡归零 */
     static uint8_t s2_last = RC_SW_UP;
     static uint8_t s1_last = RC_SW_UP;
     /* s2 上拨 (上升沿): 保存当前为零点, 累计目标同步清零 */
@@ -275,16 +283,68 @@ void G6220_Debug(void)
         G6220s_Row.outPosition = 0.0f;
     }
     s2_last = RC_CtrlData.rc.s2;
-    
-    if (RC_CtrlData.rc.s1 == RC_SW_UP && s1_last != RC_SW_UP)
+
+    /* s1 上拨 (上升沿): 步进 60°, 并按次数断开电磁铁
+     * 第 2/4/6 次分别断 1/2/3 号; 第 7 次起: 三路电磁铁重新上电, 6220 斜坡归零, 计数清零。
+     * 电平约定: SET = 上电吸合, RESET = 断电释放 (和 Gimbal_Init 一致)。
+     * 归零过程中不再响应新的步进, 避免和斜坡抢目标。 */
+    if (!zeroing && RC_CtrlData.rc.s1 == RC_SW_UP && s1_last != RC_SW_UP)
     {
-        G6220s_Row.outPosition += 1.047f;
+        up_count++;
+
+        if (up_count > 6)
+        {
+            up_count   = 0;                                /* 计数清零 */
+            zeroing    = 1;                                /* 交给下面的斜坡归零 */
+            Left_num = 3;                                /* 三路重新上电, 供电磁补偿使用 */
+            HAL_GPIO_WritePin(GPIOB, GPIO_PIN_12 | GPIO_PIN_13 | GPIO_PIN_14, GPIO_PIN_SET);
+        }
+        else
+        {
+            G6220s_Row.outPosition += 1.047f;
+            if (up_count == 2)
+            {
+                Left_num = 2;
+                HAL_GPIO_WritePin(GPIOB, GPIO_PIN_12, GPIO_PIN_RESET);   /* 断 1 号电磁铁 */
+            }
+            else if (up_count == 4)
+            {
+                Left_num = 1;
+                HAL_GPIO_WritePin(GPIOB, GPIO_PIN_13, GPIO_PIN_RESET);   /* 断 2 号电磁铁 */
+            }
+            else if (up_count == 6)
+            {
+                Left_num = 0;
+                HAL_GPIO_WritePin(GPIOB, GPIO_PIN_14, GPIO_PIN_RESET);   /* 断 3 号电磁铁 */
+            }
+        }
     }
-    if (RC_CtrlData.rc.s1 == RC_SW_DOWN && s1_last != RC_SW_DOWN)
+    if (!zeroing && RC_CtrlData.rc.s1 == RC_SW_DOWN && s1_last != RC_SW_DOWN)
     {
         G6220s_Row.outPosition -= 1.047f;
     }
     s1_last = RC_CtrlData.rc.s1;
+
+    /* 斜坡归零: 每 2ms 走 G6220_ZERO_RAMP_STEP (2 rad/s), 到位后再调归零函数收尾 */
+    if (zeroing)
+    {
+        if (G6220s_Row.outPosition > 0.0f)
+        {
+            G6220s_Row.outPosition -= G6220_ZERO_RAMP_STEP;
+            if (G6220s_Row.outPosition < 0.0f) G6220s_Row.outPosition = 0.0f;
+        }
+        else if (G6220s_Row.outPosition < 0.0f)
+        {
+            G6220s_Row.outPosition += G6220_ZERO_RAMP_STEP;
+            if (G6220s_Row.outPosition > 0.0f) G6220s_Row.outPosition = 0.0f;
+        }
+
+        if (G6220s_Row.outPosition == 0.0f)
+        {
+            G6220_To_Zero();                               /* 精确落到 0, 同时清 reload_target_pos */
+            zeroing = 0;
+        }
+    }
 
     /* 夹紧在 MIT 位置量程内 (超范围会被 float_to_uint 回绕, 见上面说明) */
     if (G6220s_Row.outPosition > G6220_P_MAX) G6220s_Row.outPosition = G6220_P_MAX;

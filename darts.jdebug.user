@@ -4,22 +4,22 @@ GraphedExpression="G6220s_Row.realAngle", Color=#e56a6f
 GraphedExpression="reload_target_pos", Color=#35792b, Show=0
 GraphedExpression="G6220s_Row.outPosition", Color=#769dda
 GraphedExpression="G6220s_Row.outTorque", Color=#000000
-OpenDocument="list.c", FilePath="C:/Users/18911/Desktop/transister/darts/2027_darts_2/2027_darts_2/Middlewares/Third_Party/FreeRTOS/Source/list.c", Line=158
+OpenDocument="list.c", FilePath="C:/Users/18911/Desktop/transister/darts/2027_darts_2/2027_darts_2/Middlewares/Third_Party/FreeRTOS/Source/list.c", Line=120
 OpenDocument="startup_stm32f407xx.s", FilePath="C:/Users/18911/Desktop/transister/darts/2027_darts_2/2027_darts_2/startup_stm32f407xx.s", Line=50
 OpenDocument="tasks.c", FilePath="C:/Users/18911/Desktop/transister/darts/2027_darts_2/2027_darts_2/Middlewares/Third_Party/FreeRTOS/Source/tasks.c", Line=3654
 OpenDocument="darts", FilePath="C:/Users/18911/Desktop/transister/darts/2027_darts_2/2027_darts_2/darts", Line=0
 OpenDocument="queue.c", FilePath="C:/Users/18911/Desktop/transister/darts/2027_darts_2/2027_darts_2/Middlewares/Third_Party/FreeRTOS/Source/queue.c", Line=1357
 OpenDocument="main.c", FilePath="C:/Users/18911/Desktop/transister/darts/2027_darts_2/2027_darts_2/Core/Src/main.c", Line=62
 OpenToolbar="Debug", Floating=0, x=0, y=0
-OpenWindow="Watched Data 1", DockArea=LEFT, x=0, y=1, w=949, h=476, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
-OpenWindow="Functions", DockArea=LEFT, x=0, y=0, w=949, h=329, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
+OpenWindow="Watched Data 1", DockArea=LEFT, x=0, y=1, w=949, h=473, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
+OpenWindow="Functions", DockArea=LEFT, x=0, y=0, w=949, h=332, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
 OpenWindow="Data Sampling", DockArea=BOTTOM, x=1, y=0, w=396, h=687, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0, VisibleTab=0, UniformSampleSpacing=0
-OpenWindow="Timeline", DockArea=BOTTOM, x=2, y=0, w=796, h=687, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=1, DataPaneShown=1, PowerPaneShown=0, CodePaneShown=0, PinCursor="Cursor Movable", TimePerDiv="1 s / Div", TimeStampFormat="Time", DataGraphDrawAsPoints=0, DataGraphLegendShown=1, DataGraphUniformSampleSpacing=0, DataGraphLegendPosition="490;0", DataGraphShowNamesAtCursor=0, PowerGraphDrawAsPoints=0, PowerGraphLegendShown=0, PowerGraphAvgFilterTime=Off, PowerGraphAvgFilterLen=Off, PowerGraphUniformSampleSpacing=0, PowerGraphLegendPosition="375;-69", CodeGraphLegendShown=0, CodeGraphLegendPosition="382;0"
+OpenWindow="Timeline", DockArea=BOTTOM, x=2, y=0, w=796, h=687, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=1, DataPaneShown=1, PowerPaneShown=0, CodePaneShown=0, PinCursor="Cursor Movable", TimePerDiv="2 s / Div", TimeStampFormat="Time", DataGraphDrawAsPoints=0, DataGraphLegendShown=1, DataGraphUniformSampleSpacing=0, DataGraphLegendPosition="0;0", DataGraphShowNamesAtCursor=0, PowerGraphDrawAsPoints=0, PowerGraphLegendShown=0, PowerGraphAvgFilterTime=Off, PowerGraphAvgFilterLen=Off, PowerGraphUniformSampleSpacing=0, PowerGraphLegendPosition="366;-71", CodeGraphLegendShown=0, CodeGraphLegendPosition="382;0"
 OpenWindow="Console", DockArea=BOTTOM, x=0, y=0, w=1366, h=687, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
 SmartViewPlugin="", Page="", Toolbar="Hidden", Window="SmartView 1"
 TableHeader="Functions", SortCol="Name", SortOrder="DESCENDING", VisibleCols=["Name";"Address";"Size";"#Insts";"Source"], ColWidths=[1634;104;100;100;286]
 TableHeader="Data Sampling Table", SortCol="None", SortOrder="ASCENDING", VisibleCols=["Index";"Time";" G6220s_Row.realAngle";" reload_target_pos";" G6220s_Row.outPosition";" G6220s_Row.outTorque"], ColWidths=[100;100;100;100;100;100]
-TableHeader="Data Sampling Setup", SortCol="Expression", SortOrder="DESCENDING", VisibleCols=["Expression";"Type";"Value";"Min";"Max";"Average";"# Changes";"Min. Change";"Max. Change"], ColWidths=[222;100;100;154;164;100;110;126;126]
+TableHeader="Data Sampling Setup", SortCol="Expression", SortOrder="DESCENDING", VisibleCols=["Expression";"Type";"Value";"Min";"Max";"Average";"# Changes";"Min. Change";"Max. Change"], ColWidths=[222;100;154;144;144;144;110;154;134]
 TableHeader="Power Sampling", SortCol="None", SortOrder="ASCENDING", VisibleCols=["Index";"Time";"Ch 0"], ColWidths=[100;100;100]
 TableHeader="Watched Data 1", SortCol="Expression", SortOrder="ASCENDING", VisibleCols=["Expression";"Value";"Location";"Refresh"], ColWidths=[324;217;233;175]
 TableHeader="RegisterSelectionDialog", SortCol="None", SortOrder="ASCENDING", VisibleCols=[], ColWidths=[]

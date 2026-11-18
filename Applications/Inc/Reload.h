@@ -28,6 +28,7 @@ uint32_t ReloadServoAngle(uint16_t order);
 uint32_t ReloadEleGPIO(uint16_t order);
 
 extern uint8_t Reload_Done;   /* 1 = 换弹完成 */
+extern uint8_t Left_num;      /* 当前通电的电磁铁数量 (3~0), 重力补偿和调试模拟都用它 */
 
 /* 调试开关: 置 1 后只操作 G6220 (摇杆点动 / s2 存零点),
  * 拉弓、发射、换弹状态机全部不跑。调试器里直接改变量, 不用重新编译。 */
