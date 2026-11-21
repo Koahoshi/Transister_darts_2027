@@ -19,6 +19,8 @@ typedef enum
 } ShootPhase_t;
 
 
+#define SHOOT_SERVO_FIRE_ANGLE  50    /* 发射舵机 (TIM1 CH4) 扳机按下角度, Draw() 拉弓时也用 */
+
 extern uint8_t Shoot_State;   /* 1=就绪可发射, 0=换弹中 */
 
 void Shoot(void);

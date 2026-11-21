@@ -12,6 +12,11 @@
 /* 到位死区 (编码器计数) */
 #define DRAW_REACH_ERR   300
 
+/* 拉弓到位后的满弓保持时间 (ms):
+ * 3508 顶到满弓位后停住, 同时让发射舵机归位, 等舵机回位 + 稳定后再返回。
+ * 500ms ≈ 舵机行程(~0.3s) + 到位后 0.2s (舵机没有位置反馈, 用时间近似)。 */
+#define DRAW_BACK_HOLD_MS   500
+
 /* ================================================================
 
  * 外环(位置环): totalAngle 误差 -> 目标速度 (RPM)
@@ -65,6 +70,7 @@ static pid_advanced_t Draw_ZeroPID[TotalNum];
 static uint8_t        Draw_ZeroHomed[TotalNum];   /* 每侧是否已撞板标定 */
 static uint8_t        Draw_ZeroHitCnt[TotalNum];  /* 每侧连续超阈值帧计数 */
 static uint32_t       Draw_ZeroTick = 0;          /* 标零起始时刻 (首次调用时记录) */
+static uint32_t       Draw_HoldTick = 0;          /* 满弓保持起始时刻 */
 
 DrawPhase_t draw_phase    = DRAW_IDLE;
 uint8_t     Draw_Done     = 0;
@@ -264,6 +270,9 @@ void Draw(void)
                 PID_Advanced_Clear(&Draw_PosPID[i]);
                 PID_Advanced_Clear(&Draw_SpdPID[i]);
             }
+            /* 拉弓开始: 按下发射舵机。发射后那条路径里 Shoot 已经按下了, 这里重复写同一角度;
+             * 上电自动拉弓也在这里按下, 等 3508 到位后在 DRAW_BACK 完成时回位。 */
+            ServoSetAngle(&htim1, TIM_CHANNEL_4, SHOOT_SERVO_FIRE_ANGLE);
             draw_phase = DRAW_BACK;
         }
 
@@ -275,7 +284,20 @@ void Draw(void)
         if (Draw_Reached(&M3508_Array[Draw_Left]) &&
             Draw_Reached(&M3508_Array[Draw_Right]))
         {
-            draw_phase = DRAW_RESET;   /* 拉弓到位, 开始复位 (与换弹并行) */
+            /* 拉弓到位: 3508 先停在满弓位, 发射舵机开始归位 */
+            ServoSetAngle(&htim1, TIM_CHANNEL_4, 0);
+            Draw_HoldTick = HAL_GetTick();
+            draw_phase    = DRAW_HOLD;
+        }
+        break;
+
+    case DRAW_HOLD:
+        /* 满弓保持: 舵机在这段时间里回位, DRAW_BACK_HOLD_MS 之后 3508 才返回 */
+        M3508_Array[Draw_Left].targetAngle  = DRAW_LEFT_BACK_DIR  * DRAW_ANGLE;
+        M3508_Array[Draw_Right].targetAngle = DRAW_RIGHT_BACK_DIR * DRAW_ANGLE;
+        if ((HAL_GetTick() - Draw_HoldTick) >= DRAW_BACK_HOLD_MS)
+        {
+            draw_phase = DRAW_RESET;
         }
         break;
 

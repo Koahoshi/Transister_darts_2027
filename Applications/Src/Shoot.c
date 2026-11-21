@@ -1,8 +1,7 @@
 #include "Shoot.h"
 
 
-/* 发射舵机 (TIM1 CH4) 参数 */
-#define SHOOT_SERVO_FIRE_ANGLE  50    /* 发射角度 (扳机按下) */
+/* 发射舵机 (TIM1 CH4) 参数: SHOOT_SERVO_FIRE_ANGLE 定义在 Shoot.h, Draw() 拉弓时共用 */
 #define SHOOT_HOLD_MS           1500  /* 发射后保持时间 (非阻塞) */
 
 uint8_t Shoot_State = 1;   /* 1=就绪可发射, 0=换弹中 */
@@ -13,7 +12,7 @@ static uint8_t      last_s1     = RC_SW_UP;
 /* ================================================================
  * 卸弓 (De_Shoot)
  * ================================================================ */
-#define DESHOOT_TRIGGER_HOLD_MS  500   /* 扳机按下后保持时间 (ms) */
+#define DESHOOT_TRIGGER_HOLD_MS  800   /* 扳机按下后保持时间 (ms) */
 
 typedef enum
 {
@@ -119,16 +118,15 @@ void Shoot(void)
     case SHOOT_HOLD:
         if ((HAL_GetTick() - shoot_tick) >= SHOOT_HOLD_MS)
         {
-            Shoot_State = 0;               /* 进入拉弓/换弹序列 */
-            ServoSetAngle(&htim1, TIM_CHANNEL_4, 0);
+            Shoot_State = 0;
             shoot_phase = SHOOT_DRAW_BACK;
 
         }
         break;
 
     case SHOOT_DRAW_BACK:
-        /* Draw() 状态机由 Robot_Control 统一周期调用, 这里只读 draw_phase */
-        if (draw_phase == DRAW_RESET)      /* 拉弓完成, 换弹 + 复位并行 */
+        // Draw()
+        if (draw_phase == DRAW_RESET) 
         {
 
             shoot_phase = SHOOT_RELOADING;

@@ -25,6 +25,7 @@ typedef enum
 {
     DRAW_IDLE = 0,
     DRAW_BACK,      /* 拉弓 (drawback) */
+    DRAW_HOLD,      /* 满弓保持: 等发射舵机归位后再返回 */
     DRAW_RESET,     /* 复位 (与换弹并行) */
 } DrawPhase_t;
 
