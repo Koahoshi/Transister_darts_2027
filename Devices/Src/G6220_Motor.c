@@ -301,7 +301,7 @@ void G6220_Debug(void)
         }
         else
         {
-            G6220s_Row.outPosition += 1.047f;
+            G6220s_Row.outPosition += 1.0472f;
             if (up_count == 2)
             {
                 Left_num = 2;
@@ -321,7 +321,7 @@ void G6220_Debug(void)
     }
     if (!zeroing && RC_CtrlData.rc.s1 == RC_SW_DOWN && s1_last != RC_SW_DOWN)
     {
-        G6220s_Row.outPosition -= 1.047f;
+        G6220s_Row.outPosition -= 1.0472f;
     }
     s1_last = RC_CtrlData.rc.s1;
 

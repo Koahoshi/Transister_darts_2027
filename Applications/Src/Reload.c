@@ -13,11 +13,8 @@
 #define RELOAD_ELE_DOWN_MS       2000   
 #define RELOAD_SERVO_MOVE_MS     1500  
 #define RELOAD_STEP_DEG   1.04719f    /* 一步 ≈ 60° (弧度) */
-/* 第一次换弹的第一步少走的量 (弧度), 下一步自动补回来, 两次合计仍是 120°。
- * 过冲大就加大，改这个值只影响第一次换弹的第一步。 */
-#define RELOAD_FIRST_STEP_TRIM  0.02f 
-#define RELOAD_KP         1.3f     /* MIT 位置增益 (范围 0~500) */
-#define RELOAD_KD         0.25f     /* MIT 速度阻尼 (范围 0~5) */
+#define RELOAD_KP         1.4f     /* MIT 位置增益 (范围 0~500) */
+#define RELOAD_KD         0.295f     /* MIT 速度阻尼 (范围 0~5) */
 #define RELOAD_TO_ZERO_KP 0.5f
 #define RELOAD_TO_ZERO_KD 0.1f
 
@@ -27,7 +24,7 @@
 #define RELOAD_TO_ZERO_SPEED   2.0f                            /* rad/s, 4.19 rad 约 2.1 秒转完 */
 #define RELOAD_TO_ZERO_STEP    (RELOAD_TO_ZERO_SPEED / 500.0f) /* 每周期步长 (控制周期 2ms = 500Hz) */
 
-#define RELOAD_REACH_ERR 0.03f/* 到位判断误差 (弧度) */
+#define RELOAD_REACH_ERR 0.015f/* 到位判断误差 (弧度) */
 
 /* 换弹行程 (逆时针为正 / 顺时针为负):
  *   第 1、2 次换弹: 各逆时针 120° (2 步 × 60°), 依次停在 120° / 240°;
@@ -41,7 +38,7 @@
 #define TQ_DT            0.002f    /* 控制周期 (s), 对应 Task_RobotControl 的 2ms */
 
 /* ---- 积分分量 ---- */
-#define TQ_KI            0.5f     /* 积分增益 (映射值 / (rad·s)) */
+#define TQ_KI            20.0f     /* 积分增益 (映射值 / (rad·s)) */
 #define TQ_INT_LIMIT     5.0f      /* 积分器限幅 (rad·s), 抗饱和 */
 #define TQ_INT_SEP       0.70f     /* 积分分离阈值 (rad): |err| 超过它就不积分。
                                     * 换弹一步是 1.05 rad 的大阶跃, 阶跃期间必须停积分,
@@ -58,7 +55,7 @@
  * 手册: 峰值 2.7 N·m, 额定 1.3 N·m。MIT 映射用的是满量程(峰值);
  * 若实测补偿量明显偏大一倍, 说明固件用的是额定值, 把 2.7f 改成 1.3f。 */
 #define G6220_T_MAX_NM   2.7f
-#define TQ_NM_TO_UNIT    7.0f  
+#define TQ_NM_TO_UNIT    6.5f  
 
 
 #define PI 3.14159265358979323846f
@@ -81,8 +78,6 @@ static uint32_t      reload_tick  = 0;
 static float         reload_target_pos = 0.0f;  /* 累计目标位置 (rad), 相对上电零点 */
 static uint8_t       reload_times     = 0;      /* 已完成的换弹次数 (0..RELOAD_ADVANCE_TIMES) */
 static uint8_t       reload_zeroDrawn = 0;      /* 反转回零后是否已请求拉弓 */
-static uint8_t       reload_first_step = 1;     /* 1 = 下一次 Rotate_Step 是第一次换弹的第一步 */
-static float         reload_step_comp  = 0.0f;  /* 第一步少走的量, 下一步补回 */
 static uint8_t       boot_zero_armed  = 0;      /* 上电归零: 是否已从实际角接管目标 */
 static uint8_t       boot_zero_done   = 0;      /* 上电归零: 斜坡是否已走完 */
 /**
@@ -93,8 +88,6 @@ void Gimbal_Init(void)
     G6220_Enable();          /* 使能成功后电机指示灯由红变绿 */
   
     reload_target_pos = 0.0f;
-    reload_first_step = 1;      /* 每次上电的第一次换弹才走短的第一步 */
-    reload_step_comp  = 0.0f;
     G6220_Set_Rate();
     ServoSetAngle(&htim1, TIM_CHANNEL_1, RELOAD_SERVO1_IDLE_ANGLE);
     ServoSetAngle(&htim1, TIM_CHANNEL_2, RELOAD_SERVO2_IDLE_ANGLE);
@@ -191,7 +184,7 @@ void G6220_BootZero(void)
 void G6220_TorqueCalc(void)
 {
 
-    //static float integ = 0.0f;   /* 积分累加器 (rad·s), 仅本函数内部使用 */
+    static float integ = 0.0f;   /* 积分累加器 (rad·s), 仅本函数内部使用 */
     /* Left_num: 通电电磁铁数 = 还在吸住的镖数, 由 Gimbal_Init/换弹流程/调试函数维护 */
     /* ==================== 1) 积分分量 ==================== */
     // float err = G6220s_Row.outPosition - G6220s_Row.realAngle;   /* 位置误差 (rad) */
@@ -207,18 +200,18 @@ void G6220_TorqueCalc(void)
     //     if (integ < -TQ_INT_LIMIT) integ = -TQ_INT_LIMIT;
     // }
 
-    // float t_integ = TQ_KI * integ;
+    float t_integ = TQ_KI * integ;
 
     /* ==================== 2) 重力补偿分量 ==================== */
     float theta = G6220s_Row.realAngle;   /* 机构实际角 (rad) */
-    float t_grav_nm = (Left_num >= 3 ? 1.0f : 0.0f) * D_W_KG * L_M * G * sinf(theta - PI/3) 
-                    + (Left_num >= 2 ? 1.0f : 0.0f) * D_W_KG * L_M * G * sinf(theta - PI) 
-                    + (Left_num >= 2 ? 1.0f : 0.0f) * D_W_KG * L_M * G * sinf(theta + PI/3);
-
+    float t_grav_nm = (Left_num >= 3 ? 1.0f : 0.0f) * D_W_KG * L_M * G * sinf(theta - PI/3)
+                    + (Left_num >= 2 ? 1.0f : 0.0f) * D_W_KG * L_M * G * sinf(theta - PI)
+                    + (Left_num >= 2 ? 1.0f : 0.0f) * D_W_KG * L_M * G * sinf(theta + PI/3)
+                    + (Left_num == 1 ? 1.0f : 0.0f) * 0.1f;   
     float t_grav = t_grav_nm * TQ_NM_TO_UNIT;
 
     /* ==================== 3) 合成 + 限幅 ==================== */
-    float t_ff = t_grav;
+    float t_ff = t_integ + t_grav;
 
     /* 必须夹紧: G6220_Motor.c 的 float_to_uint 不做 clamp,
      * 越界会在 uint12 里回绕成反向大力矩, 电机会猛冲 */
@@ -263,23 +256,7 @@ uint32_t ReloadEleGPIO(uint16_t order){
  */
 void Reload_Rotate_Step(void)
 {
-    float step = RELOAD_STEP_DEG;
-
-    if (reload_first_step)
-    {
-        /* 第一次换弹的第一步走短一点, 抵掉起步时的过冲 */
-        step -= RELOAD_FIRST_STEP_TRIM;
-        reload_step_comp  += RELOAD_FIRST_STEP_TRIM;
-        reload_first_step  = 0;
-    }
-    else if (reload_step_comp != 0.0f)
-    {
-        /* 下一步把少走的补回来: 前两步合计仍是 2 × 60° = 120° */
-        step += reload_step_comp;
-        reload_step_comp = 0.0f;
-    }
-
-    reload_target_pos += step;                        /* 目标 +60° (逆时针) */
+    reload_target_pos += RELOAD_STEP_DEG;             /* 目标 +60° (逆时针) */
 
     G6220s_Row.outPosition = reload_target_pos;
 }
