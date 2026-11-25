@@ -13,8 +13,8 @@
 #define RELOAD_ELE_DOWN_MS       2000   
 #define RELOAD_SERVO_MOVE_MS     1500  
 #define RELOAD_STEP_DEG   1.04719f    /* 一步 ≈ 60° (弧度) */
-#define RELOAD_KP         1.4f     /* MIT 位置增益 (范围 0~500) */
-#define RELOAD_KD         0.295f     /* MIT 速度阻尼 (范围 0~5) */
+#define RELOAD_KP         1.3f     /* MIT 位置增益 (范围 0~500) */
+#define RELOAD_KD         0.27f     /* MIT 速度阻尼 (范围 0~5) */
 #define RELOAD_TO_ZERO_KP 0.5f
 #define RELOAD_TO_ZERO_KD 0.1f
 
@@ -398,9 +398,6 @@ void Reload(void)
 
             G6220_To_Zero();          /* 精确落到 0 */
             G6220_Set_Rate();         /* 恢复换弹那套增益 */
-            /* 不再请求拉弓: 扣扳机后 Shoot_State=0 已经拉过一次, 这里再请求会拉第二次。
-             * 回零结束时 Draw_Done 已是 1, 下面的 else if (Draw_Done) 会直接通过。 */
-            // Draw_RequestOnce();
             reload_zeroDrawn = 1;
         }
         else if (Draw_Done)
