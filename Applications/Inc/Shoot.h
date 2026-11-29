@@ -12,19 +12,26 @@
 
 typedef enum
 {
-    SHOOT_IDLE = 0,   /* 等待扳机 */
-    SHOOT_HOLD,       /* 发射后保持 */
-    SHOOT_DRAW_BACK,  /* 拉弓 (drawback) */
-    SHOOT_RELOADING,  /* 换弹 + 复位并行 */
+    SHOOT_IDLE = 0,
+    SHOOT_HOLD,
+    SHOOT_DRAW_BACK,
+    SHOOT_RELOADING,
 } ShootPhase_t;
 
+/* 卸弓 (De_Shoot) 状态机 */
+typedef enum
+{
+    DESHOOT_IDLE = 0, 
+    DESHOOT_DRAW,
+    DESHOOT_FIRE,
+    DESHOOT_BACK,
+} DeShootPhase_t;
 
-#define SHOOT_SERVO_FIRE_ANGLE  50    /* 发射舵机 (TIM1 CH4) 扳机按下角度, Draw() 拉弓时也用 */
 
-extern uint8_t Shoot_State;   /* 1=就绪可发射, 0=换弹中 */
+extern uint8_t Shoot_State;
 
 void Shoot(void);
 void De_Shoot(void);
-void De_Shoot_Request(void);   /* 请求卸一次弓 (边沿式, 只跑一轮) */
+void De_Shoot_Request(void);
 
 #endif // __SHOOT_H

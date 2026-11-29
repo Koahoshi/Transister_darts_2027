@@ -1,33 +1,22 @@
 #include "Shoot.h"
 
 
-/* 发射舵机 (TIM1 CH4) 参数: SHOOT_SERVO_FIRE_ANGLE 定义在 Shoot.h, Draw() 拉弓时共用 */
-#define SHOOT_HOLD_MS           1500  /* 发射后保持时间 (非阻塞) */
+#define SHOOT_HOLD_MS           1500
 
-uint8_t Shoot_State = 1;   /* 1=就绪可发射, 0=换弹中 */
+uint8_t Shoot_State = 1;
 static ShootPhase_t shoot_phase = SHOOT_IDLE;
 static uint32_t     shoot_tick  = 0;
 static uint8_t      last_s1     = RC_SW_UP;
 
-/* ================================================================
- * 卸弓 (De_Shoot)
- * ================================================================ */
-#define DESHOOT_TRIGGER_HOLD_MS  800   /* 扳机按下后保持时间 (ms) */
-
-typedef enum
-{
-    DESHOOT_IDLE = 0,   /* 空闲, 等请求 */
-    DESHOOT_DRAW,       /* 3508 走到满弓位 */
-    DESHOOT_FIRE,       /* 舵机4 按下扳机并保持 */
-    DESHOOT_BACK,       /* 3508 回到待机位 */
-} DeShootPhase_t;
+//卸弓
+#define DESHOOT_TRIGGER_HOLD_MS  800
 
 static DeShootPhase_t deshoot_phase = DESHOOT_IDLE;
 static uint32_t       deshoot_tick  = 0;
-static uint8_t        deshoot_req   = 0;   /* 由 De_Shoot_Request() 置 1, 一次请求跑一轮 */
+static uint8_t        deshoot_req   = 0;
 
 /**
- * @brief 请求卸一次弓 (边沿式, 只跑一轮)
+ * @brief 请求卸一次弓
  */
 void De_Shoot_Request(void)
 {
@@ -36,15 +25,6 @@ void De_Shoot_Request(void)
 
 /**
  * @brief 卸弓 (非阻塞, 需周期调用)
- *
- * @note  仅在 Shoot_State==1 (发射链路空闲) 且 draw 停在 DRAW_IDLE 时响应请求,
- *        避免和 Draw() 抢 M3508 的 targetAngle。流程:
- *          1) 3508 走到满弓位 (±DRAW_ANGLE)
- *          2) 舵机4 按下扳机 (SHOOT_SERVO_FIRE_ANGLE), 保持 DESHOOT_TRIGGER_HOLD_MS
- *          3) 3508 回到待机位 (±DRAW_IDLE_ANGLE)
- *          4) 舵机4 回位 (0)
- *        本函数只改 targetAngle, 电流仍由 Robot_Control 里的 Draw_CascadeCtrl 统一算,
- *        所以必须放在 Draw() 之后调用。
  */
 void De_Shoot(void)
 {
@@ -54,11 +34,11 @@ void De_Shoot(void)
         if (deshoot_req && Shoot_State == 1 && draw_phase == DRAW_IDLE)
         {
             deshoot_req   = 0;
-            deshoot_phase = DESHOOT_DRAW;   /* 下一周期开始推进 */
+            deshoot_phase = DESHOOT_DRAW;
         }
         break;
 
-    case DESHOOT_DRAW:   /* 1) 3508 到底 */
+    case DESHOOT_DRAW: 
         M3508_Array[Draw_Left].targetAngle  = DRAW_LEFT_BACK_DIR  * DRAW_ANGLE;
         M3508_Array[Draw_Right].targetAngle = DRAW_RIGHT_BACK_DIR * DRAW_ANGLE;
         if (Draw_Reached(&M3508_Array[Draw_Left]) &&
@@ -70,14 +50,14 @@ void De_Shoot(void)
         }
         break;
 
-    case DESHOOT_FIRE:   /* 2) 扳机保持 */
+    case DESHOOT_FIRE:
         if ((HAL_GetTick() - deshoot_tick) >= DESHOOT_TRIGGER_HOLD_MS)
         {
             deshoot_phase = DESHOOT_BACK;
         }
         break;
 
-    case DESHOOT_BACK:   /* 3) 3508 回位 */
+    case DESHOOT_BACK:
         M3508_Array[Draw_Left].targetAngle  = DRAW_LEFT_BACK_DIR  * DRAW_IDLE_ANGLE;
         M3508_Array[Draw_Right].targetAngle = DRAW_RIGHT_BACK_DIR * DRAW_IDLE_ANGLE;
         if (Draw_Reached(&M3508_Array[Draw_Left]) &&
@@ -91,7 +71,7 @@ void De_Shoot(void)
 }
 
 /**
- * @brief 发射控制 (非阻塞, 需周期调用)
+ * @brief 发射控制
  *
  * @note
  */
@@ -101,13 +81,12 @@ void Shoot(void)
     switch (shoot_phase)
     {
     case SHOOT_IDLE:
-        /* 上升沿触发: s1 从非上挡跳到上挡的那一帧才发射, 按住不连发 */
         if (RC_CtrlData.rc.s1 == RC_SW_UP && last_s1 != RC_SW_UP)
         {
             if (Shoot_State == 1)
             {
                 ServoSetAngle(&htim1, TIM_CHANNEL_4, SHOOT_SERVO_FIRE_ANGLE);
-                Draw_Done   = 0;               /* 新一轮: 清除完成标志 */
+                Draw_Done   = 0;
                 Reload_Done = 0;
                 shoot_tick  = HAL_GetTick();
                 shoot_phase = SHOOT_HOLD;
@@ -139,19 +118,16 @@ void Shoot(void)
         //if (Draw_Done)
         //if (Reload_Done)
         {
-
-            Shoot_State = 1;               /* 恢复就绪 */
+            Shoot_State = 1;
             shoot_phase = SHOOT_IDLE;
         }
         break;
     }
 
-    /* s1 从 3(RC_SW_MID) 拨到 2(RC_SW_DOWN): 请求卸弓 (下降沿, 只触发一次) */
     if (RC_CtrlData.rc.s1 == RC_SW_DOWN && last_s1 == RC_SW_MID)
     {
         De_Shoot_Request();
     }
 
-    /* 每帧记录当前 s1, 供下一帧上升沿判定 (全程跟踪, 不遗漏忙碌期间的拨杆) */
     last_s1 = RC_CtrlData.rc.s1;
 }

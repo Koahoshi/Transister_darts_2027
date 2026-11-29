@@ -2,67 +2,53 @@
 #include "Servo.h"
 #include "Draw.h"
 
-/* 换弹测试参数 (后续接真实换弹状态机时替换) */
 #define RELOAD_SERVO1_IDLE_ANGLE  128    
 #define RELOAD_SERVO2_IDLE_ANGLE  123
 #define RELOAD_SERVO3_IDLE_ANGLE  123   
-#define SERVO_RELOAD_ANGLE        55   /* 换弹舵机放下角度 */
-#define SERVO_RELOAD_DONE_ANGLE   90    /* 换弹舵机回位角度 */
-#define RELOAD_G6220_WAIT_MS     3000  
-#define RELOAD_SERVO_WAIT_MS     2500  
-#define RELOAD_ELE_DOWN_MS       2000   
-#define RELOAD_SERVO_MOVE_MS     1500  
-#define RELOAD_STEP_DEG   1.04719f    /* 一步 ≈ 60° (弧度) */
-#define RELOAD_KP         1.3f     /* MIT 位置增益 (范围 0~500) */
-#define RELOAD_KD         0.27f     /* MIT 速度阻尼 (范围 0~5) */
+#define SERVO_RELOAD_ANGLE        55   // 换弹舵机放下角度
+#define SERVO_RELOAD_DONE_ANGLE   90    // 换弹舵机伸出角度
+#define RELOAD_G6220_MOVE_MS     3000  // 6220旋转和舵机收回时刻
+#define RELOAD_SERVO_OUT_MS     2500  // 舵机伸出时刻
+#define RELOAD_ELE_DOWN_MS       2000  // 电磁铁下电时刻
+#define RELOAD_SERVO_MOVE_MS     1500  // 放镖时刻
+#define RELOAD_STEP_DEG   1.04719f    // 一步 ≈ 60° (弧度)
+#define RELOAD_KP         1.3f     // MIT 位置增益 (范围 0~500)
+#define RELOAD_KD         0.27f     // MIT 速度阻尼 (范围 0~5)
 #define RELOAD_TO_ZERO_KP 0.5f
 #define RELOAD_TO_ZERO_KD 0.1f
 
-/* 回零斜坡: 第四次发射后顺时针 240° 回到零点。
- * 用斜坡逼近而不是一次跳变目标 —— 一次性跳 4.19 rad 的力矩是前进一步的 4 倍
- * (τ = Kp·Δp), 会直接甩飞; 斜坡速度与 Kp 解耦, 想多慢就多慢。 */
-#define RELOAD_TO_ZERO_SPEED   2.0f                            /* rad/s, 4.19 rad 约 2.1 秒转完 */
-#define RELOAD_TO_ZERO_STEP    (RELOAD_TO_ZERO_SPEED / 500.0f) /* 每周期步长 (控制周期 2ms = 500Hz) */
+// 回零斜坡，第四次发射后顺时针 240° 回到零点
 
-#define RELOAD_REACH_ERR 0.015f/* 到位判断误差 (弧度) */
+#define RELOAD_TO_ZERO_SPEED   2.0f                            // rad/s
+#define RELOAD_TO_ZERO_STEP    (RELOAD_TO_ZERO_SPEED / 500.0f) // 每周期步长 (控制周期 2ms = 500Hz)
 
-/* 换弹行程 (逆时针为正 / 顺时针为负):
- *   第 1、2 次换弹: 各逆时针 120° (2 步 × 60°), 依次停在 120° / 240°;
- *   第 3 次换弹:   先逆时针 60° (到 300°), 舵机3 收回后顺时针 60° 退回 240°;
- *   第 4 次发射后: 顺时针 240° 斜坡回零, 到位后再拉一次弓。 */
-#define RELOAD_ADVANCE_TIMES  3
+#define RELOAD_REACH_ERR 0.015f // 到位判断误差弧度
+
+#define DART_TOTAL_NUM  3
 
 
-/* ---- MIT 前馈力矩 ---- */
-/* ---- 控制周期 ---- */
-#define TQ_DT            0.002f    /* 控制周期 (s), 对应 Task_RobotControl 的 2ms */
-
-/* ---- 6220 外置串级 PID (位置 -> 速度 -> 力矩) ----
- * 电机内部 PD 关闭 (outKp/outKd 置 0), t_ff 是唯一控制量。
- * 单位: 角度 rad, 速度 rad/s, 力矩 N·m (MIT 量程 ±G6220_T_MAX)。
- * 增益需要实测整定, 下面是保守的起步值。 */
+// ---- MIT 前馈力矩 ----
+// ---- 6220 外置串级 PID (位置 -> 速度 -> 力矩) ----
+// 单位: 角度 rad, 速度 rad/s, 力矩 N·m (MIT 量程 ±G6220_T_MAX)。
 #define G6220_POS_KP         6.0f
 #define G6220_POS_KD         0.0f
 #define G6220_POS_KI         0.0f
 #define G6220_POS_KF         0.0f
-#define G6220_POS_MAXOUT     20.0f    /* 外环输出 = 目标速度上限 (rad/s) */
+#define G6220_POS_MAXOUT     20.0f    // 外环目标速度上限 (rad/s)
 #define G6220_POS_INTLIMIT   5.0f
 
 #define G6220_SPD_KP         1.0f
 #define G6220_SPD_KD         0.0f
 #define G6220_SPD_KI         0.0f
 #define G6220_SPD_KF         0.0f
-#define G6220_SPD_MAXOUT     (G6220_T_MAX)   /* 内环输出 = 力矩上限 (N·m) */
+#define G6220_SPD_MAXOUT     (G6220_T_MAX)   // 内环力矩上限 (N·m)
 #define G6220_SPD_INTLIMIT   4.0f
 
-/* ---- 重力补偿: 只算末端镖体 ---- */
-#define D_W_KG  0.15f      /* 单镖体重量 (kg) */
-#define L_M    0.2f      /* 单镖体质心距旋转轴距离 (m) */
-#define G      9.81f     /* 重力加速度 (m/s²) */
+// ---- 重力补偿 ----
+#define D_W_KG  0.15f      // 单镖体重量 (kg)
+#define L_M    0.2f      // 单镖体质心距旋转轴距离 (m)
+#define G      9.81f
 
-/* ---- N·m -> MIT 力矩 ----
- * G6220_T_MAX 已改成 10 (N·m), MIT 帧里的 t_ff 直接就是 N·m,
- * 所以换算系数为 1.0。若以后量程再变, 系数 = G6220_T_MAX / 满量程 N·m。 */
 #define TQ_NM_TO_UNIT    1.0f  
 
 
@@ -72,24 +58,23 @@
 uint16_t Servo_order = 1;
 uint16_t Ele_order = 1;
 uint8_t  Reload_Done = 0;
-uint8_t  Left_num    = 3;   /* 当前通电的电磁铁数量 (3~0), 重力补偿和调试模拟都用它 */
+uint8_t  Left_num    = 3;   // 当前通电的电磁铁数量
 
 
 
 
-volatile uint8_t reload_debug = 1;   /* 1 = 仅调试 6220: 只跑 G6220_Debug, 不跑换弹/拉弓
-                                      * volatile: 保证每周期从内存重读, 调试器可在线改 */
+volatile uint8_t reload_debug = 1;   // 1 = 仅调试 6220
 
 
 static ReloadPhase_t reload_phase = RELOAD_IDLE;
 static uint32_t      reload_tick  = 0;
-static float         reload_target_pos = 0.0f;  /* 累计目标位置 (rad), 相对上电零点 */
-static uint8_t       reload_times     = 0;      /* 已完成的换弹次数 (0..RELOAD_ADVANCE_TIMES) */
-static uint8_t       reload_zeroDrawn = 0;      /* 反转回零后是否已请求拉弓 */
-static uint8_t       boot_zero_armed  = 0;      /* 上电归零: 是否已从实际角接管目标 */
-static uint8_t       boot_zero_done   = 0;      /* 上电归零: 斜坡是否已走完 */
+static float         reload_target_pos = 0.0f;  // 累计目标位置 (rad), 相对上电零点
+static uint8_t       reload_times     = 0;      // 已完成的换弹次数
+static uint8_t       reload_zeroDrawn = 0;      // 反转回零后是否已请求拉弓
+static uint8_t       boot_zero_armed  = 0;      // 上电归零: 是否已从实际角接管目标
+static uint8_t       boot_zero_done   = 0;      // 上电归零: 斜坡是否已走完
 
-/* 6220 外置串级 PID (只有换弹用): 位置环输出目标速度, 速度环输出力矩 */
+// 6220 外置串级 PID (只有换弹用): 位置环输出目标速度, 速度环输出力矩
 static pid_advanced_t G6220_PosPID;
 static pid_advanced_t G6220_SpdPID;
 /**
@@ -97,12 +82,12 @@ static pid_advanced_t G6220_SpdPID;
  */
 void Gimbal_Init(void)
 {
-    G6220_Enable();          /* 使能成功后电机指示灯由红变绿 */
+    G6220_Enable();
   
     reload_target_pos = 0.0f;
     G6220_Set_Rate();
 
-    /* 6220 外置串级 PID: 位置环(rad -> rad/s) + 速度环(rad/s -> N·m) */
+    // 6220 外置串级 PID: 位置环(rad -> rad/s) + 速度环(rad/s -> N·m)
     PID_Advanced_Init(&G6220_PosPID,
                       G6220_POS_KP, G6220_POS_KD, G6220_POS_KI, G6220_POS_KF,
                       G6220_POS_MAXOUT, G6220_POS_INTLIMIT);
@@ -116,7 +101,7 @@ void Gimbal_Init(void)
     HAL_GPIO_WritePin(GPIOB, GPIO_PIN_12, GPIO_PIN_SET);
     HAL_GPIO_WritePin(GPIOB, GPIO_PIN_13, GPIO_PIN_SET);
     HAL_GPIO_WritePin(GPIOB, GPIO_PIN_14, GPIO_PIN_SET);
-    Left_num   = 3;          /* 上电三路电磁铁全部通电 */
+    Left_num   = 3;
 
 }
 
@@ -125,7 +110,7 @@ void Gimbal_Init(void)
  */
 void G6220_Set_Rate(void)
 {
-    G6220s_Row.outPosition = reload_target_pos;   /* 初始为 0, 由 Reload_Rotate_Step 累加 */
+    G6220s_Row.outPosition = reload_target_pos;   // 初始为 0, 由 Reload_Rotate_Step 累加
     G6220s_Row.outSpeed    = 0.0f;
     G6220s_Row.outKp       = RELOAD_KP;
     G6220s_Row.outKd       = RELOAD_KD;
@@ -144,8 +129,8 @@ void G6220_BootZero(void)
 
     if (!boot_zero_armed)
     {
-        /* 必须先收到至少一帧反馈, realAngle 才是真实位置 (默认值 0 会造成假归零)。
-         * InfoUpdateFlag 在 G6220_getInfo 里置 1 后不再清除, 正好当"已收到反馈"用。 */
+        // 必须先收到至少一帧反馈, realAngle 才是真实位置 (默认值 0 会造成假归零)。
+        // InfoUpdateFlag 在 G6220_getInfo 里置 1 后不再清除, 正好当"已收到反馈"用。
         if (!G6220s_Row.InfoUpdateFlag)
         {
             return;
@@ -158,7 +143,7 @@ void G6220_BootZero(void)
         G6220s_Row.outTorque = 0.0f;
     }
 
-    /* 与 RELOAD_TO_ZERO 同一斜坡步长/速度 */
+    // 与 RELOAD_TO_ZERO 同一斜坡步长/速度
     if (reload_target_pos > 0.0f)
     {
         reload_target_pos -= RELOAD_TO_ZERO_STEP;
@@ -174,8 +159,8 @@ void G6220_BootZero(void)
 
     if (reload_target_pos == 0.0f)
     {
-        G6220_To_Zero();      /* 精确落到 0 */
-        G6220_Set_Rate();     /* 恢复换弹增益 (与第四次发射后回零收尾一致) */
+        G6220_To_Zero();      // 精确落到 0
+        G6220_Set_Rate();     // 恢复换弹增益 (与第四次发射后回零收尾一致)
         boot_zero_done = 1;
     }
 }
@@ -185,11 +170,11 @@ void G6220_BootZero(void)
  */
 void G6220_TorqueCalc(void)
 {
-    /* ==================== 1) 外置串级 PID ====================
-     * 单位: 角度 rad, 速度 rad/s, 力矩 N·m。 */
+    // ==================== 1) 外置串级 PID ====================
+    // 单位: 角度 rad, 速度 rad/s, 力矩 N·m。
     float targetSpeed = PID_Advanced_Calc(&G6220_PosPID,
-                                          G6220s_Row.outPosition,     /* 目标角 (rad) */
-                                          G6220s_Row.realAngle);      /* 实际角 (rad) */
+                                          G6220s_Row.outPosition,     // 目标角 (rad)
+                                          G6220s_Row.realAngle);      // 实际角 (rad)
 
     if (targetSpeed >  G6220_POS_MAXOUT) targetSpeed =  G6220_POS_MAXOUT;
     if (targetSpeed < -G6220_POS_MAXOUT) targetSpeed = -G6220_POS_MAXOUT;
@@ -198,15 +183,15 @@ void G6220_TorqueCalc(void)
                                     targetSpeed,
                                     G6220s_Row.realSpeed);
 
-    /* ==================== 2) 重力补偿分量 ==================== */
-    // float theta = G6220s_Row.realAngle;   /* 机构实际角 (rad) */
+    // ==================== 2) 重力补偿分量 ====================
+    // float theta = G6220s_Row.realAngle;   // 机构实际角 (rad)
     // float t_grav_nm = (Left_num >= 3 ? 1.0f : 0.0f) * D_W_KG * L_M * G * sinf(theta - PI/3)
     //                 + (Left_num >= 2 ? 1.0f : 0.0f) * D_W_KG * L_M * G * sinf(theta - PI)
     //                 + (Left_num >= 2 ? 1.0f : 0.0f) * D_W_KG * L_M * G * sinf(theta + PI/3)
     //                 + (Left_num == 1 ? 1.0f : 0.0f) * 0.1f;
     // float t_grav = t_grav_nm * TQ_NM_TO_UNIT;
 
-    /* ==================== 3) 合成 + 限幅 ==================== */
+    // ==================== 3) 合成 + 限幅 ====================
     float t_ff = t_pid;
 
     if (t_ff > G6220_T_MAX) t_ff = G6220_T_MAX;
@@ -246,7 +231,7 @@ uint32_t ReloadEleGPIO(uint16_t order){
     }
 };
 /**
- * @brief 换弹旋转一步: 目标位置在当前基础上逆时针 +60°
+ * @brief 换弹旋转一步
  */
 void Reload_Rotate_Step(void)
 {
@@ -256,7 +241,7 @@ void Reload_Rotate_Step(void)
 }
 
 /**
- * @brief 换弹回退一步: 目标位置在当前基础上顺时针 -60°
+ * @brief 换弹回退一步
  */
 void Reload_Rotate_Back_Step(void)
 {
@@ -272,7 +257,7 @@ uint8_t Reload_Reached(void)
 }
 void G6220_To_Zero(void)
 {
-    reload_target_pos = 0.0f;   /* 归零 */
+    reload_target_pos = 0.0f;   // 归零
     G6220s_Row.outPosition = reload_target_pos;
 }
 /**
@@ -283,11 +268,10 @@ void Reload(void)
     switch (reload_phase)
     {
     case RELOAD_IDLE:
-        if (draw_phase == DRAW_RESET && !Reload_Done)   /* 拉弓到位, 开始换弹 */
+        if (draw_phase == DRAW_RESET && !Reload_Done)   // 拉弓到位, 开始换弹
         {
-            if (reload_times < RELOAD_ADVANCE_TIMES)
+            if (reload_times < DART_TOTAL_NUM)
             {
-                /* 前三次: 先逆时针走第一步 (+60°); 第 3 次到此为止, 由 RELOAD_WAIT 退回 */
                 G6220s_Row.outKp = RELOAD_KP;
                 G6220s_Row.outKd = RELOAD_KD;
                 Reload_Rotate_Step();
@@ -295,7 +279,6 @@ void Reload(void)
             }
             else
             {
-                /* 第四次发射后: 不换槽, 顺时针 240° 斜坡回零 */
                 G6220s_Row.outKp = RELOAD_TO_ZERO_KP;
                 G6220s_Row.outKd = RELOAD_TO_ZERO_KD;
                 reload_zeroDrawn = 0;
@@ -308,7 +291,7 @@ void Reload(void)
         if (Reload_Reached())
         {
             reload_tick  = HAL_GetTick();
-            reload_phase = RELOAD_SERVO_MOVE;   /* 舵机推出 */
+            reload_phase = RELOAD_SERVO_MOVE;
         }
         break;
 
@@ -325,12 +308,12 @@ void Reload(void)
         if ((HAL_GetTick() - reload_tick) >= RELOAD_ELE_DOWN_MS)
         {
             HAL_GPIO_TogglePin(GPIOB, ReloadEleGPIO(Ele_order));
-            if (Left_num > 0) Left_num--;          /* 断掉一路, 通电数减 1 */
+            if (Left_num > 0) Left_num--;
             reload_phase = RELOAD_SERVO_DONE;
         }
         break;
     case RELOAD_SERVO_DONE:
-        if ((HAL_GetTick() - reload_tick) >= RELOAD_SERVO_WAIT_MS)
+        if ((HAL_GetTick() - reload_tick) >= RELOAD_SERVO_OUT_MS)
         {
             ServoSetAngle(&htim1, ReloadServoChannel(Servo_order), ReloadServoAngle(Servo_order) - SERVO_RELOAD_DONE_ANGLE);
             reload_phase = RELOAD_WAIT;
@@ -338,10 +321,10 @@ void Reload(void)
         break;
 
     case RELOAD_WAIT:
-        if ((HAL_GetTick() - reload_tick) >= RELOAD_G6220_WAIT_MS)
+        if ((HAL_GetTick() - reload_tick) >= RELOAD_G6220_MOVE_MS)
         {
             ServoSetAngle(&htim1, ReloadServoChannel(Servo_order), ReloadServoAngle(Servo_order));
-            reload_times++;                    /* 本次换弹动作完成 */
+            reload_times++;
             Servo_order++;
             Ele_order++;
             if (Ele_order > 3)
@@ -356,14 +339,12 @@ void Reload(void)
             G6220s_Row.outKp = RELOAD_KP;
             G6220s_Row.outKd = RELOAD_KD;
 
-            if (reload_times >= RELOAD_ADVANCE_TIMES)
+            if (reload_times >= DART_TOTAL_NUM)
             {
-                /* 第 3 次换弹: 舵机3 已收回, 顺时针 -60° 从 300° 退回 240° 等发射 */
                 Reload_Rotate_Back_Step();
             }
             else
             {
-                /* 第 1、2 次: 再逆时针一步 (+60°), 本次换弹合计 120° */
                 Reload_Rotate_Step();
             }
 
@@ -375,7 +356,7 @@ void Reload(void)
     case RELOAD_TO_ZERO:
         if (!reload_zeroDrawn)
         {
-            /* 斜坡逼近零点: 目标每周期只降一点, 速度由 RELOAD_TO_ZERO_SPEED 决定 */
+            // 斜坡逼近零点: 目标每周期只降一点, 速度由 RELOAD_TO_ZERO_SPEED 决定
             reload_target_pos -= RELOAD_TO_ZERO_STEP;
             if (reload_target_pos > 0.0f)
             {
@@ -383,20 +364,118 @@ void Reload(void)
                 break;
             }
 
-            G6220_To_Zero();          /* 精确落到 0 */
-            G6220_Set_Rate();         /* 恢复换弹那套增益 */
+            G6220_To_Zero();
+            G6220_Set_Rate();
             reload_zeroDrawn = 1;
         }
         else if (Draw_Done)
         {
-            reload_times = 0;         /* 一个完整周期结束, 下次重新从第 1 次开始 */
+            reload_times = 0;
             Reload_Done  = 1;
             HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_12);
             HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_13);
             HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_14);
-            Left_num    = 3;          /* 三路重新上电 */
+            Left_num = 3;
             reload_phase = RELOAD_IDLE;
         }
         break;
     }
+}
+
+// 调试: 摇杆点动 + 保存零点
+
+/**
+ * @brief 调试模式 ch0 增量系数
+ * @note  
+ *        0.00002f -> 满杆约 10.2 rad/s
+ */
+#define G6220_DEBUG_CH0_RATIO   0.000005f
+
+
+#define G6220_ZERO_RAMP_STEP    (2.0f / 500.0f)// 调试模式斜坡归零速度
+
+/**
+ * @brief  G6220 调试函数 (步进 + 按次数断电磁铁 + 斜坡归零)
+ *
+ * @note   
+ *         - s1 上拨 (上升沿): 目标 +60°, 并按次数断开电磁铁:
+ *           第 2/4/6 次分别断 1/2/3 号; 第 7 次起 三路电磁铁重新上电、6220 斜坡归零、计数清零。
+ *         - s1 下拨 (下降沿): 目标 -60° (手动回退, 不影响计数)。
+ *         - s2 上拨 (上升沿): 把当前位置保存为零点, 累计目标同步清零。
+ */
+void G6220_Debug(void)
+{
+    static uint8_t up_count = 0;
+    static uint8_t zeroing  = 0;
+    static uint8_t s2_last = RC_SW_UP;
+    static uint8_t s1_last = RC_SW_UP;
+
+    if (RC_CtrlData.rc.s2 == RC_SW_UP && s2_last != RC_SW_UP)
+    {
+        G6220_Save_Pos_Zero();
+        G6220s_Row.outPosition = 0.0f;
+    }
+    s2_last = RC_CtrlData.rc.s2;
+
+    if (!zeroing && RC_CtrlData.rc.s1 == RC_SW_UP && s1_last != RC_SW_UP)
+    {
+        up_count++;
+
+        if (up_count > 6)
+        {
+            up_count   = 0;
+            zeroing    = 1;
+            Left_num = 3;
+            HAL_GPIO_WritePin(GPIOB, GPIO_PIN_12 | GPIO_PIN_13 | GPIO_PIN_14, GPIO_PIN_SET);
+        }
+        else
+        {
+            G6220s_Row.outPosition += 1.0472f;
+            if (up_count == 2)
+            {
+                Left_num = 2;
+                HAL_GPIO_WritePin(GPIOB, GPIO_PIN_12, GPIO_PIN_RESET);   // 断 1 号电磁铁
+            }
+            else if (up_count == 4)
+            {
+                Left_num = 1;
+                HAL_GPIO_WritePin(GPIOB, GPIO_PIN_13, GPIO_PIN_RESET);   // 断 2 号电磁铁
+            }
+            else if (up_count == 6)
+            {
+                Left_num = 0;
+                HAL_GPIO_WritePin(GPIOB, GPIO_PIN_14, GPIO_PIN_RESET);   // 断 3 号电磁铁
+            }
+        }
+    }
+    if (!zeroing && RC_CtrlData.rc.s1 == RC_SW_DOWN && s1_last != RC_SW_DOWN)
+    {
+        G6220s_Row.outPosition -= 1.0472f;
+    }
+    s1_last = RC_CtrlData.rc.s1;
+
+    // 斜坡归零
+    if (zeroing)
+    {
+        if (G6220s_Row.outPosition > 0.0f)
+        {
+            G6220s_Row.outPosition -= G6220_ZERO_RAMP_STEP;
+            if (G6220s_Row.outPosition < 0.0f) G6220s_Row.outPosition = 0.0f;
+        }
+        else if (G6220s_Row.outPosition < 0.0f)
+        {
+            G6220s_Row.outPosition += G6220_ZERO_RAMP_STEP;
+            if (G6220s_Row.outPosition > 0.0f) G6220s_Row.outPosition = 0.0f;
+        }
+
+        if (G6220s_Row.outPosition == 0.0f)
+        {
+            G6220_To_Zero();                               // 精确落到 0, 同时清 reload_target_pos
+            zeroing = 0;
+        }
+    }
+
+    // 夹紧在 MIT 位置量程内
+    if (G6220s_Row.outPosition > G6220_P_MAX) G6220s_Row.outPosition = G6220_P_MAX;
+    if (G6220s_Row.outPosition < G6220_P_MIN) G6220s_Row.outPosition = G6220_P_MIN;
 }
