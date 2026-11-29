@@ -191,8 +191,6 @@ static bool UpperCom_TxReady(void)
  * @note   回传 9 字节状态帧, is_stationary 由 IsAmingDone() 得到:
  *         0 表示移动中, 1 表示静止, 小端序 int32_t。
  *         上位机需在 decode 返回 true 且该字段为 1 时才允许后续步骤,
- *         并由上位机侧记录接收时间做通信超时判定。
- *         调用者按固定周期调用即可, 上一次未发完时本帧直接丢弃, 不阻塞。
  */
 void UpperCom_To_Up(void)
 {

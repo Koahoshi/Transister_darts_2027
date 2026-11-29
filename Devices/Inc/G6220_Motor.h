@@ -50,8 +50,8 @@
 #define G6220_KP_MIN    0.0f
 #define G6220_KD_MAX    5.0f        /**< 速度阻尼增益  */
 #define G6220_KD_MIN    0.0f
-#define G6220_T_MAX     200.0f      /**< 前馈力矩映射值  */
-#define G6220_T_MIN     (-200.0f)
+#define G6220_T_MAX     10.0f       /**< 前馈力矩范围 (N·m), MIT 帧里直接用 N·m */
+#define G6220_T_MIN     (-10.0f)
 
 
 /* ================================================================
