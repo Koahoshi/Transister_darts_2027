@@ -95,11 +95,11 @@ void Gimbal_Init(void)
 }
 
 /**
- * @brief 写入 MIT 控制输出 (位置用弧度, 与 G6220_setParameter 口径一致)
+ * @brief 写入 MIT 控制输出 位置用弧度
  */
 void G6220_Set_Rate(void)
 {
-    G6220s_Row.outPosition = reload_target_pos;   // 初始为 0, 由 Reload_Rotate_Step 累加
+    G6220s_Row.outPosition = reload_target_pos;
     G6220s_Row.outSpeed    = 0.0f;
     G6220s_Row.outKp       = RELOAD_KP;
     G6220s_Row.outKd       = RELOAD_KD;
@@ -107,7 +107,7 @@ void G6220_Set_Rate(void)
 }
 
 /**
- * @brief 上电归零 (非阻塞, 需在控制循环里每 2ms 调一次, 放在 setParameter 之前)
+ * @brief 上电归零
  */
 void G6220_BootZero(void)
 {
@@ -132,7 +132,6 @@ void G6220_BootZero(void)
         G6220s_Row.outTorque = 0.0f;
     }
 
-    // 与 RELOAD_TO_ZERO 同一斜坡步长/速度
     if (reload_target_pos > 0.0f)
     {
         reload_target_pos -= RELOAD_TO_ZERO_STEP;
@@ -149,7 +148,7 @@ void G6220_BootZero(void)
     if (reload_target_pos == 0.0f)
     {
         G6220_To_Zero();      // 精确落到 0
-        G6220_Set_Rate();     // 恢复换弹增益 (与第四次发射后回零收尾一致)
+        G6220_Set_Rate();     // 恢复换弹增益
         boot_zero_done = 1;
     }
 }
