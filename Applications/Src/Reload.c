@@ -37,7 +37,7 @@
 #define TQ_INT_SEP       0.70f     // 积分分离阈值 (rad): |err| 超过它就不积分
 
 // 重力补偿
-#define D_W_KG  0.15f      // 单镖体重量 (kg)
+#define D_W_KG  0.10f      // 单镖体重量 (kg)
 #define L_M    0.1f      // 单镖体质心距旋转轴距离 (m)
 #define G      9.81f
 
@@ -51,19 +51,19 @@
 uint16_t Servo_order = 1;
 uint16_t Ele_order = 1;
 uint8_t  Reload_Done = 0;
-uint8_t  Left_num    = 3;   // 当前通电的电磁铁数量
+uint8_t  Left_num    = 3;
 
 
 
 
 volatile uint8_t reload_debug = 0;   // 1 = 仅调试 6220: 只跑 G6220_Debug, 不跑换弹/拉弓
-                                     // volatile: 保证每周期从内存重读, 调试器可在线改
+
 
 
 static ReloadPhase_t reload_phase = RELOAD_IDLE;
 static uint32_t      reload_tick  = 0;
-static float         reload_target_pos = 0.0f;  // 累计目标位置 (rad), 相对上电零点
-static uint8_t       reload_times     = 0;      // 已完成的换弹次数 (0..RELOAD_ADVANCE_TIMES)
+static float         reload_target_pos = 0.0f;  // 累计目标位置 (rad)
+static uint8_t       reload_times     = 0;      // 已完成的换弹次数
 static uint8_t       reload_zeroDrawn = 0;      // 反转回零后是否已请求拉弓
 static uint8_t       boot_zero_armed  = 0;      // 上电归零: 是否已从实际角接管目标
 static uint8_t       boot_zero_done   = 0;      // 上电归零: 斜坡是否已走完
@@ -154,14 +154,13 @@ void G6220_BootZero(void)
 void G6220_TorqueCalc(void)
 {
 
-    static float integ = 0.0f;   // 积分累加器 (rad·s), 仅本函数内部使用
-    // Left_num: 通电电磁铁数 = 还在吸住的镖数, 由 Gimbal_Init/换弹流程/调试函数维护
+    static float integ = 0.0f;
     // 1) 积分分量
     // float err = G6220s_Row.outPosition - G6220s_Row.realAngle;   // 位置误差 (rad)
 
     // if (fabsf(err) > TQ_INT_SEP)
     // {
-    // integ = 0.0f;            // 大阶跃 (换弹一步 1.05 rad): 清积分, 防止绕死
+    // integ = 0.0f;
     // }
     // else
     // {
@@ -223,7 +222,7 @@ uint32_t ReloadEleGPIO(uint16_t order){
  */
 void Reload_Rotate_Step(void)
 {
-    reload_target_pos += RELOAD_STEP_DEG;             // 目标 +60° (逆时针)
+    reload_target_pos += RELOAD_STEP_DEG;
 
     G6220s_Row.outPosition = reload_target_pos;
 }
@@ -233,7 +232,7 @@ void Reload_Rotate_Step(void)
  */
 void Reload_Rotate_Back_Step(void)
 {
-    reload_target_pos -= RELOAD_STEP_DEG;             // 目标 -60° (顺时针)
+    reload_target_pos -= RELOAD_STEP_DEG;
 
     G6220s_Row.outPosition = reload_target_pos;
 }
@@ -249,20 +248,14 @@ void G6220_To_Zero(void)
     G6220s_Row.outPosition = reload_target_pos;
 }
 /**
- * @brief 换弹流程 (非阻塞, 需周期调用)
- *
- * @note  拉弓到位 (draw_phase == DRAW_RESET) 时开始换弹: 当前舵机推出 -> 停留
- *        RELOAD_SERVO_WAIT_MS -> 回位 -> 推进换弹序号。
- *        完成后置 Reload_Done=1, 由 Shoot() 与 Draw_Done 一起判定就绪。
- *        旋转行程见文件头 RELOAD_ADVANCE_TIMES: 第 1/2 次各逆时针 120°,
- *        第 3 次逆时针 60° 后舵机3 收回再顺时针 60° 退回, 第 4 次发射后顺时针 240° 回零。
+ * @brief 换弹流程 
  */
 void Reload(void)
 {
     switch (reload_phase)
     {
     case RELOAD_IDLE:
-        if (draw_phase == DRAW_RESET && !Reload_Done)   // 拉弓到位, 开始换弹
+        if (draw_phase == DRAW_RESET && !Reload_Done)
         {
             if (reload_times < DART_TOTAL_NUM)
             {
@@ -350,7 +343,6 @@ void Reload(void)
     case RELOAD_TO_ZERO:
         if (!reload_zeroDrawn)
         {
-            // 斜坡逼近零点: 目标每周期只降一点, 速度由 RELOAD_TO_ZERO_SPEED 决定
             reload_target_pos -= RELOAD_TO_ZERO_STEP;
             if (reload_target_pos > 0.0f)
             {
@@ -464,7 +456,7 @@ void G6220_Debug(void)
 
         if (G6220s_Row.outPosition == 0.0f)
         {
-            G6220_To_Zero();                               // 精确落到 0, 同时清 reload_target_pos
+            G6220_To_Zero();
             zeroing = 0;
         }
     }
