@@ -30,23 +30,27 @@
 // ---- MIT 前馈力矩 ----
 // ---- 6220 外置串级 PID (位置 -> 速度 -> 力矩) ----
 // 单位: 角度 rad, 速度 rad/s, 力矩 N·m (MIT 量程 ±G6220_T_MAX)。
-#define G6220_POS_KP         0.0f
+#define G6220_POS_KP         1.0f
 #define G6220_POS_KD         0.0f
 #define G6220_POS_KI         0.0f
 #define G6220_POS_KF         0.0f
-#define G6220_POS_MAXOUT     20.0f    // 外环目标速度上限 (rad/s)
+#define G6220_POS_MAXOUT     10.0f    // 外环目标速度上限 (rad/s)
 #define G6220_POS_INTLIMIT   5.0f
 
-#define G6220_SPD_KP         0.0f
-#define G6220_SPD_KD         0.0f
+#define G6220_SPD_KP         0.02f
+#define G6220_SPD_KD         0.1f
 #define G6220_SPD_KI         0.0f
 #define G6220_SPD_KF         0.0f  
 #define G6220_SPD_MAXOUT     (G6220_T_MAX)   // 内环力矩上限 (N·m)
 #define G6220_SPD_INTLIMIT   4.0f
 
+// 速度反馈一阶卡尔曼 Q/R: R 越大越平滑, 滞后也越大 (500Hz 下 R=10 约 7ms 时间常数)
+#define G6220_SPD_KALMAN_Q   1.0f
+#define G6220_SPD_KALMAN_R   2.0f
+
 // ---- 重力补偿 ----
-#define D_W_KG  0.15f      // 单镖体重量 (kg)
-#define L_M    0.2f      // 单镖体质心距旋转轴距离 (m)
+#define D_W_KG  0.10f      // 单镖体重量 (kg)
+#define L_M    0.1f      // 单镖体质心距旋转轴距离 (m)
 #define G      9.81f
 
 #define TQ_NM_TO_UNIT    1.0f  
@@ -77,6 +81,10 @@ static uint8_t       boot_zero_done   = 0;      // 上电归零: 斜坡是否已
 // 6220 外置串级 PID 位置环输出目标速度, 速度环输出力矩
 static pid_advanced_t G6220_PosPID;
 static pid_advanced_t G6220_SpdPID;
+
+// 6220 速度反馈一阶卡尔曼滤波器
+static One_Kalman_t G6220_SpeedKalman;
+float G6220_SpeedFilt = 0.0f;   // 滤波后速度 (rad/s), Ozone 观察用
 /**
  * @brief 换弹机构初始化: 使能 6220 电机, 舵机回待机角
  */
@@ -94,6 +102,9 @@ void Gimbal_Init(void)
     PID_Advanced_Init(&G6220_SpdPID,
                       G6220_SPD_KP, G6220_SPD_KD, G6220_SPD_KI, G6220_SPD_KF,
                       G6220_SPD_MAXOUT, G6220_SPD_INTLIMIT);
+
+    // 速度反馈一阶卡尔曼滤波器
+    One_Kalman_Create(&G6220_SpeedKalman, G6220_SPD_KALMAN_Q, G6220_SPD_KALMAN_R);
     ServoSetAngle(&htim1, TIM_CHANNEL_1, RELOAD_SERVO1_IDLE_ANGLE);
     ServoSetAngle(&htim1, TIM_CHANNEL_2, RELOAD_SERVO2_IDLE_ANGLE);
     ServoSetAngle(&htim1, TIM_CHANNEL_3, RELOAD_SERVO3_IDLE_ANGLE);
@@ -178,9 +189,12 @@ void G6220_TorqueCalc(void)
     if (G6220s_Row.targetSpeed >  G6220_POS_MAXOUT) G6220s_Row.targetSpeed =  G6220_POS_MAXOUT;
     if (G6220s_Row.targetSpeed < -G6220_POS_MAXOUT) G6220s_Row.targetSpeed = -G6220_POS_MAXOUT;
 
+    // 速度反馈先过一阶卡尔曼, 再进内环
+    G6220_SpeedFilt = One_Kalman_Filter(&G6220_SpeedKalman, G6220s_Row.realSpeed);
+
     float t_pid = PID_Advanced_Calc(&G6220_SpdPID,
                                     G6220s_Row.targetSpeed,
-                                    G6220s_Row.realSpeed);
+                                    G6220_SpeedFilt);
 
     // ==================== 2) 重力补偿分量 ====================
     // float theta = G6220s_Row.realAngle;   // 机构实际角 (rad)
