@@ -32,24 +32,17 @@
 #define TQ_DT            0.002f    // 控制周期 (s), 对应 Task_RobotControl 的 2ms
 
 // 积分分量
-#define TQ_KI            20.0f     // 积分增益 (映射值 / (rad·s))
+#define TQ_KI            0.0f     // 积分增益 (映射值 / (rad·s))
 #define TQ_INT_LIMIT     5.0f      // 积分器限幅 (rad·s), 抗饱和
-#define TQ_INT_SEP       0.70f     // 积分分离阈值 (rad): |err| 超过它就不积分。
-                                   // 换弹一步是 1.05 rad 的大阶跃, 阶跃期间必须停积分,
-                                   // 否则积到天上, 到位后会冲过头。
+#define TQ_INT_SEP       0.70f     // 积分分离阈值 (rad): |err| 超过它就不积分
 
 // 重力补偿
 #define D_W_KG  0.15f      // 单镖体重量 (kg)
-#define L_M    0.2f      // 单镖体质心距旋转轴距离 (m)
+#define L_M    0.1f      // 单镖体质心距旋转轴距离 (m)
 #define G      9.81f
 
 // N·m -> MIT 力矩映射值
-// MIT 的 t_ff 是归一化值: -G6220_T_MAX ~ +G6220_T_MAX (±200) 对应电机手册的
-// ±T_MAX_NM。所以 1 个映射值 = T_MAX_NM/200 N·m, 换算系数 = 200 / T_MAX_NM。
-// 手册: 峰值 2.7 N·m, 额定 1.3 N·m。MIT 映射用的是满量程(峰值);
-// 若实测补偿量明显偏大一倍, 说明固件用的是额定值, 把 2.7f 改成 1.3f。
-#define G6220_T_MAX_NM   2.7f
-#define TQ_NM_TO_UNIT    6.5f  
+#define TQ_NM_TO_UNIT    1.0f  
 
 
 #define PI 3.14159265358979323846f
@@ -153,24 +146,10 @@ void G6220_BootZero(void)
     }
 }
 
-// G6220_TorqueCalc: 实时解算 MIT 前馈力矩 (t_ff)
-//
-// 输出 = 积分分量 + 重力补偿分量
-// 积分分量: Ki·∫e       MIT 只有 PD + 前馈, 没有 I, 变负载下位置必有静差,
-// 这一项在 MCU 侧补上积分(即"给 MIT 加 PI 项")。
-//
-// 【单位】写入 G6220s_Row.outTorque 的是 MIT 的力矩映射值
-// (G6220_T_MIN ~ G6220_T_MAX, ±200), 不是 N·m。
-// 重力项要先经 TQ_NM_TO_UNIT 换算, 该系数必须实测标定。
-//
-// 【调用】每控制周期 (2ms) 调一次, 保证积分的 dt 与 TQ_DT 一致,
-// 放在 G6220_setParameter() 之前。
 
 
 /**
- * @brief 实时计算给 6220 发送的前馈力矩 (MIT 的 t_ff)
- *
- * @note  分量①: Ki·∫e, 带积分分离与限幅, 消除位置静差
+ * @brief 实时计算给 6220 发送的前馈力矩  输出 = 积分分量 + 重力补偿分量
  */
 void G6220_TorqueCalc(void)
 {
@@ -204,8 +183,6 @@ void G6220_TorqueCalc(void)
     // 3) 合成 + 限幅
     float t_ff = t_integ + t_grav;
 
-    // 必须夹紧: G6220_Motor.c 的 float_to_uint 不做 clamp,
-    // 越界会在 uint12 里回绕成反向大力矩, 电机会猛冲
     if (t_ff > G6220_T_MAX) t_ff = G6220_T_MAX;
     if (t_ff < G6220_T_MIN) t_ff = G6220_T_MIN;
 
