@@ -1,9 +1,8 @@
 /**
  * @file G6220_Motor.h
- * @author ZS (2729511164@qq.com)
+ * @author Koa
  * @brief 达妙 DM-G6220 云台电机驱动 (MIT模式)
  * @version 0.1
- * @date 2025-01-15
  *
  * @copyright Copyright (c)
  *

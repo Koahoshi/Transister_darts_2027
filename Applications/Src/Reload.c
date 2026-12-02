@@ -30,17 +30,17 @@
 // ---- MIT 前馈力矩 ----
 // ---- 6220 外置串级 PID (位置 -> 速度 -> 力矩) ----
 // 单位: 角度 rad, 速度 rad/s, 力矩 N·m (MIT 量程 ±G6220_T_MAX)。
-#define G6220_POS_KP         6.0f
+#define G6220_POS_KP         1.0f
 #define G6220_POS_KD         0.0f
 #define G6220_POS_KI         0.0f
 #define G6220_POS_KF         0.0f
 #define G6220_POS_MAXOUT     20.0f    // 外环目标速度上限 (rad/s)
 #define G6220_POS_INTLIMIT   5.0f
 
-#define G6220_SPD_KP         1.0f
+#define G6220_SPD_KP         6.0f
 #define G6220_SPD_KD         0.0f
 #define G6220_SPD_KI         0.0f
-#define G6220_SPD_KF         0.0f
+#define G6220_SPD_KF         0.0f  
 #define G6220_SPD_MAXOUT     (G6220_T_MAX)   // 内环力矩上限 (N·m)
 #define G6220_SPD_INTLIMIT   4.0f
 
@@ -74,7 +74,7 @@ static uint8_t       reload_zeroDrawn = 0;      // 反转回零后是否已请�
 static uint8_t       boot_zero_armed  = 0;      // 上电归零: 是否已从实际角接管目标
 static uint8_t       boot_zero_done   = 0;      // 上电归零: 斜坡是否已走完
 
-// 6220 外置串级 PID (只有换弹用): 位置环输出目标速度, 速度环输出力矩
+// 6220 外置串级 PID 位置环输出目标速度, 速度环输出力矩
 static pid_advanced_t G6220_PosPID;
 static pid_advanced_t G6220_SpdPID;
 /**
@@ -106,11 +106,11 @@ void Gimbal_Init(void)
 }
 
 /**
- * @brief 写入 MIT 控制输出 (位置用弧度, 与 G6220_setParameter 口径一致)
+ * @brief 写入 MIT 控制输出 位置用弧度
  */
 void G6220_Set_Rate(void)
 {
-    G6220s_Row.outPosition = reload_target_pos;   // 初始为 0, 由 Reload_Rotate_Step 累加
+    G6220s_Row.outPosition = reload_target_pos;
     G6220s_Row.outSpeed    = 0.0f;
     G6220s_Row.outKp       = RELOAD_KP;
     G6220s_Row.outKd       = RELOAD_KD;
@@ -118,7 +118,7 @@ void G6220_Set_Rate(void)
 }
 
 /**
- * @brief 上电归零 (非阻塞, 需在控制循环里每 2ms 调一次, 放在 setParameter 之前)
+ * @brief 上电归零
  */
 void G6220_BootZero(void)
 {
@@ -143,7 +143,6 @@ void G6220_BootZero(void)
         G6220s_Row.outTorque = 0.0f;
     }
 
-    // 与 RELOAD_TO_ZERO 同一斜坡步长/速度
     if (reload_target_pos > 0.0f)
     {
         reload_target_pos -= RELOAD_TO_ZERO_STEP;
@@ -160,7 +159,7 @@ void G6220_BootZero(void)
     if (reload_target_pos == 0.0f)
     {
         G6220_To_Zero();      // 精确落到 0
-        G6220_Set_Rate();     // 恢复换弹增益 (与第四次发射后回零收尾一致)
+        G6220_Set_Rate();     // 恢复换弹增益
         boot_zero_done = 1;
     }
 }
