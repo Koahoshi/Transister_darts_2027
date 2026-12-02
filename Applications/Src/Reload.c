@@ -30,14 +30,14 @@
 // ---- MIT 前馈力矩 ----
 // ---- 6220 外置串级 PID (位置 -> 速度 -> 力矩) ----
 // 单位: 角度 rad, 速度 rad/s, 力矩 N·m (MIT 量程 ±G6220_T_MAX)。
-#define G6220_POS_KP         1.0f
+#define G6220_POS_KP         0.0f
 #define G6220_POS_KD         0.0f
 #define G6220_POS_KI         0.0f
 #define G6220_POS_KF         0.0f
 #define G6220_POS_MAXOUT     20.0f    // 外环目标速度上限 (rad/s)
 #define G6220_POS_INTLIMIT   5.0f
 
-#define G6220_SPD_KP         6.0f
+#define G6220_SPD_KP         0.0f
 #define G6220_SPD_KD         0.0f
 #define G6220_SPD_KI         0.0f
 #define G6220_SPD_KF         0.0f  
@@ -171,15 +171,15 @@ void G6220_TorqueCalc(void)
 {
     // ==================== 1) 外置串级 PID ====================
     // 单位: 角度 rad, 速度 rad/s, 力矩 N·m。
-    float targetSpeed = PID_Advanced_Calc(&G6220_PosPID,
-                                          G6220s_Row.outPosition,     // 目标角 (rad)
-                                          G6220s_Row.realAngle);      // 实际角 (rad)
+    G6220s_Row.targetSpeed = PID_Advanced_Calc(&G6220_PosPID,
+                                               G6220s_Row.outPosition,   // 目标角 (rad)
+                                               G6220s_Row.realAngle);    // 实际角 (rad)
 
-    if (targetSpeed >  G6220_POS_MAXOUT) targetSpeed =  G6220_POS_MAXOUT;
-    if (targetSpeed < -G6220_POS_MAXOUT) targetSpeed = -G6220_POS_MAXOUT;
+    if (G6220s_Row.targetSpeed >  G6220_POS_MAXOUT) G6220s_Row.targetSpeed =  G6220_POS_MAXOUT;
+    if (G6220s_Row.targetSpeed < -G6220_POS_MAXOUT) G6220s_Row.targetSpeed = -G6220_POS_MAXOUT;
 
     float t_pid = PID_Advanced_Calc(&G6220_SpdPID,
-                                    targetSpeed,
+                                    G6220s_Row.targetSpeed,
                                     G6220s_Row.realSpeed);
 
     // ==================== 2) 重力补偿分量 ====================
@@ -256,7 +256,7 @@ uint8_t Reload_Reached(void)
 }
 void G6220_To_Zero(void)
 {
-    reload_target_pos = 0.0f;   // 归零
+    reload_target_pos = 0.0f;
     G6220s_Row.outPosition = reload_target_pos;
 }
 /**
@@ -267,7 +267,7 @@ void Reload(void)
     switch (reload_phase)
     {
     case RELOAD_IDLE:
-        if (draw_phase == DRAW_RESET && !Reload_Done)   // 拉弓到位, 开始换弹
+        if (draw_phase == DRAW_RESET && !Reload_Done)
         {
             if (reload_times < DART_TOTAL_NUM)
             {
@@ -396,7 +396,8 @@ void Reload(void)
 /**
  * @brief  G6220 调试函数 (步进 + 按次数断电磁铁 + 斜坡归零)
  *
- * @note   
+ * @note
+ *         - ch1 推杆: 增量累加目标位置 (点动), 松手停住。
  *         - s1 上拨 (上升沿): 目标 +60°, 并按次数断开电磁铁:
  *           第 2/4/6 次分别断 1/2/3 号; 第 7 次起 三路电磁铁重新上电、6220 斜坡归零、计数清零。
  *         - s1 下拨 (下降沿): 目标 -60° (手动回退, 不影响计数)。
@@ -406,15 +407,21 @@ void G6220_Debug(void)
 {
     static uint8_t up_count = 0;
     static uint8_t zeroing  = 0;
-    static uint8_t s2_last = RC_SW_UP;
+    //static uint8_t s2_last = RC_SW_UP;
     static uint8_t s1_last = RC_SW_UP;
 
-    if (RC_CtrlData.rc.s2 == RC_SW_UP && s2_last != RC_SW_UP)
+    // if (RC_CtrlData.rc.s2 == RC_SW_UP && s2_last != RC_SW_UP)
+    // {
+    //     G6220_Save_Pos_Zero();
+    //     G6220s_Row.outPosition = 0.0f;
+    // }
+    // s2_last = RC_CtrlData.rc.s2;
+
+    // ch0 推杆点动: 增量累加目标位置 (ch0 在 DT7 里已做过 ±10 死区)
+    if (!zeroing)
     {
-        G6220_Save_Pos_Zero();
-        G6220s_Row.outPosition = 0.0f;
+        G6220s_Row.outPosition += (float)RC_CtrlData.rc.ch1 * G6220_DEBUG_CH0_RATIO;
     }
-    s2_last = RC_CtrlData.rc.s2;
 
     if (!zeroing && RC_CtrlData.rc.s1 == RC_SW_UP && s1_last != RC_SW_UP)
     {

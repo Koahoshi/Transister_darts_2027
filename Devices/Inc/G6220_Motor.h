@@ -45,8 +45,8 @@
 #define G6220_KP_MIN    0.0f
 #define G6220_KD_MAX    5.0f        /**< 速度阻尼增益  */
 #define G6220_KD_MIN    0.0f
-#define G6220_T_MAX     10.0f       /**< 前馈力矩范围 (N·m), MIT 帧里直接用 N·m */
-#define G6220_T_MIN     (-10.0f)
+#define G6220_T_MAX     2.7f       /**< 前馈力矩范围 (N·m), MIT 帧里直接用 N·m */
+#define G6220_T_MIN     (-2.7f)
 
 
 // 电机状态码 (反馈帧 data[1] bit[7:4])
@@ -96,7 +96,7 @@ typedef struct
     float    totalAngle;        /**< 累计总角度 (= realAngle + 8192*turnCount) */
 
     // 目标值
-    int32_t  targetSpeed;       /**< 目标速度 */
+    float    targetSpeed;       /**< 目标速度 (rad/s), 外环 PID 输出, 调试观察用 */
     int32_t  targetAngle;       /**< 目标角度 */
 
     // PID / 控制输出
