@@ -30,16 +30,16 @@
 // ---- MIT 前馈力矩 ----
 // ---- 6220 外置串级 PID (位置 -> 速度 -> 力矩) ----
 // 单位: 角度 rad, 速度 rad/s, 力矩 N·m (MIT 量程 ±G6220_T_MAX)。
-#define G6220_POS_KP         1.0f
+#define G6220_POS_KP         4.0f
 #define G6220_POS_KD         0.0f
 #define G6220_POS_KI         0.0f
 #define G6220_POS_KF         0.0f
 #define G6220_POS_MAXOUT     10.0f    // 外环目标速度上限 (rad/s)
 #define G6220_POS_INTLIMIT   5.0f
 
-#define G6220_SPD_KP         0.02f
-#define G6220_SPD_KD         0.1f
-#define G6220_SPD_KI         0.0f
+#define G6220_SPD_KP         0.0135f
+#define G6220_SPD_KD         0.0001f
+#define G6220_SPD_KI         0.00007f                      
 #define G6220_SPD_KF         0.0f  
 #define G6220_SPD_MAXOUT     (G6220_T_MAX)   // 内环力矩上限 (N·m)
 #define G6220_SPD_INTLIMIT   4.0f
@@ -190,12 +190,15 @@ void G6220_TorqueCalc(void)
     if (G6220s_Row.targetSpeed < -G6220_POS_MAXOUT) G6220s_Row.targetSpeed = -G6220_POS_MAXOUT;
 
     // 速度反馈先过一阶卡尔曼, 再进内环
-    G6220_SpeedFilt = One_Kalman_Filter(&G6220_SpeedKalman, G6220s_Row.realSpeed);
-
+    //G6220_SpeedFilt = One_Kalman_Filter(&G6220_SpeedKalman, G6220s_Row.realSpeed);
+    //float speedDebug = 2.0f;
     float t_pid = PID_Advanced_Calc(&G6220_SpdPID,
-                                    G6220s_Row.targetSpeed,
-                                    G6220_SpeedFilt);
+                                   G6220s_Row.targetSpeed,
+                                   G6220s_Row.realSpeed);
 
+    //float t_pid = PID_Advanced_Calc(&G6220_SpdPID,
+    //                                speedDebug,
+    //                                G6220s_Row.realSpeed);
     // ==================== 2) 重力补偿分量 ====================
     // float theta = G6220s_Row.realAngle;   // 机构实际角 (rad)
     // float t_grav_nm = (Left_num >= 3 ? 1.0f : 0.0f) * D_W_KG * L_M * G * sinf(theta - PI/3)
