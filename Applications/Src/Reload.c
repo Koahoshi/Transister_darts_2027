@@ -2,9 +2,9 @@
 #include "Servo.h"
 #include "Draw.h"
 
-#define RELOAD_SERVO1_IDLE_ANGLE  128    
-#define RELOAD_SERVO2_IDLE_ANGLE  123
-#define RELOAD_SERVO3_IDLE_ANGLE  123   
+#define RELOAD_SERVO1_IDLE_ANGLE  138    
+#define RELOAD_SERVO2_IDLE_ANGLE  130
+#define RELOAD_SERVO3_IDLE_ANGLE  128   
 #define SERVO_RELOAD_ANGLE        55   // 换弹舵机放下角度
 #define SERVO_RELOAD_DONE_ANGLE   90    // 换弹舵机伸出角度
 #define RELOAD_G6220_MOVE_MS     3000  // 6220旋转和舵机收回时刻
@@ -12,8 +12,8 @@
 #define RELOAD_ELE_DOWN_MS       2000  // 电磁铁下电时刻
 #define RELOAD_SERVO_MOVE_MS     1500  // 放镖时刻
 #define RELOAD_STEP_DEG   1.04719f    // 一步 ≈ 60° (弧度)
-#define RELOAD_KP         1.3f     // MIT 位置增益 (范围 0~500)
-#define RELOAD_KD         0.27f     // MIT 速度阻尼 (范围 0~5)
+#define RELOAD_KP         1.5f     // MIT 位置增益 (范围 0~500)
+#define RELOAD_KD         0.25f     // MIT 速度阻尼 (范围 0~5)
 #define RELOAD_TO_ZERO_KP 0.5f
 #define RELOAD_TO_ZERO_KD 0.1f
 
@@ -37,7 +37,7 @@
 #define TQ_INT_SEP       0.70f     // 积分分离阈值 (rad): |err| 超过它就不积分
 
 // 重力补偿
-#define D_W_KG  0.10f      // 单镖体重量 (kg)
+#define D_W_KG  0.08f      // 单镖体重量 (kg)
 #define L_M    0.1f      // 单镖体质心距旋转轴距离 (m)
 #define G      9.81f
 
@@ -56,7 +56,7 @@ uint8_t  Left_num    = 3;
 
 
 
-volatile uint8_t reload_debug = 0;   // 1 = 仅调试 6220: 只跑 G6220_Debug, 不跑换弹/拉弓
+volatile uint8_t reload_debug = 1;   // 1 = 仅调试 6220: 只跑 G6220_Debug, 不跑换弹/拉弓
 
 
 
@@ -175,8 +175,7 @@ void G6220_TorqueCalc(void)
     float theta = G6220s_Row.realAngle;   // 机构实际角 (rad)
     float t_grav_nm = (Left_num >= 3 ? 1.0f : 0.0f) * D_W_KG * L_M * G * sinf(theta - PI/3)
                     + (Left_num >= 2 ? 1.0f : 0.0f) * D_W_KG * L_M * G * sinf(theta - PI)
-                    + (Left_num >= 2 ? 1.0f : 0.0f) * D_W_KG * L_M * G * sinf(theta + PI/3)
-                    + (Left_num == 1 ? 1.0f : 0.0f) * 0.1f;   
+                    + (Left_num >= 1 ? 1.0f : 0.0f) * D_W_KG * L_M * G * sinf(theta + PI/3);
     float t_grav = t_grav_nm * TQ_NM_TO_UNIT;
 
     // 3) 合成 + 限幅
