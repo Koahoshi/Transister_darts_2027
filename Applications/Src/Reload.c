@@ -12,10 +12,6 @@
 #define RELOAD_ELE_DOWN_MS       2000  // 电磁铁下电时刻
 #define RELOAD_SERVO_MOVE_MS     1500  // 放镖时刻
 #define RELOAD_STEP_DEG   1.04719f    // 一步 ≈ 60° (弧度)
-#define RELOAD_KP         1.3f     // MIT 位置增益 (范围 0~500)
-#define RELOAD_KD         0.27f     // MIT 速度阻尼 (范围 0~5)
-#define RELOAD_TO_ZERO_KP 0.5f
-#define RELOAD_TO_ZERO_KD 0.1f
 
 // 回零斜坡，第四次发射后顺时针 240° 回到零点
 
@@ -121,11 +117,7 @@ void Gimbal_Init(void)
  */
 void G6220_Set_Rate(void)
 {
-    G6220s_Row.outPosition = reload_target_pos;
-    G6220s_Row.outSpeed    = 0.0f;
-    G6220s_Row.outKp       = RELOAD_KP;
-    G6220s_Row.outKd       = RELOAD_KD;
-    G6220s_Row.outTorque   = 0.0f;
+    G6220s_Row.outPosition = reload_target_pos;   // 外置 PID 的位置目标
 }
 
 /**
@@ -148,10 +140,6 @@ void G6220_BootZero(void)
         }
         boot_zero_armed      = 1;
         reload_target_pos    = G6220s_Row.realAngle;
-        G6220s_Row.outKp     = RELOAD_TO_ZERO_KP;
-        G6220s_Row.outKd     = RELOAD_TO_ZERO_KD;
-        G6220s_Row.outSpeed  = 0.0f;
-        G6220s_Row.outTorque = 0.0f;
     }
 
     if (reload_target_pos > 0.0f)
@@ -288,15 +276,11 @@ void Reload(void)
         {
             if (reload_times < DART_TOTAL_NUM)
             {
-                G6220s_Row.outKp = RELOAD_KP;
-                G6220s_Row.outKd = RELOAD_KD;
                 Reload_Rotate_Step();
                 reload_phase = RELOAD_MOVE;
             }
             else
             {
-                G6220s_Row.outKp = RELOAD_TO_ZERO_KP;
-                G6220s_Row.outKd = RELOAD_TO_ZERO_KD;
                 reload_zeroDrawn = 0;
                 reload_phase     = RELOAD_TO_ZERO;
             }
@@ -351,9 +335,6 @@ void Reload(void)
             {
                 Servo_order = 1;
             }
-
-            G6220s_Row.outKp = RELOAD_KP;
-            G6220s_Row.outKd = RELOAD_KD;
 
             if (reload_times >= DART_TOTAL_NUM)
             {
