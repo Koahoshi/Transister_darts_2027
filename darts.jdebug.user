@@ -16,8 +16,8 @@ OpenDocument="darts", FilePath="C:/Users/18911/Desktop/transister/darts/2027_dar
 OpenDocument="queue.c", FilePath="C:/Users/18911/Desktop/transister/darts/2027_darts_2/2027_darts_2/Middlewares/Third_Party/FreeRTOS/Source/queue.c", Line=1357
 OpenDocument="main.c", FilePath="C:/Users/18911/Desktop/transister/darts/2027_darts_2/2027_darts_2/Core/Src/main.c", Line=65
 OpenToolbar="Debug", Floating=0, x=0, y=0
-OpenWindow="Watched Data 1", DockArea=LEFT, x=0, y=1, w=949, h=363, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
-OpenWindow="Functions", DockArea=LEFT, x=0, y=0, w=949, h=275, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
+OpenWindow="Watched Data 1", DockArea=LEFT, x=0, y=1, w=949, h=360, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
+OpenWindow="Functions", DockArea=LEFT, x=0, y=0, w=949, h=278, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
 OpenWindow="Data Sampling", DockArea=BOTTOM, x=1, y=0, w=291, h=854, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0, VisibleTab=0, UniformSampleSpacing=0
 OpenWindow="Timeline", DockArea=BOTTOM, x=2, y=0, w=1070, h=854, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=1, DataPaneShown=1, PowerPaneShown=0, CodePaneShown=0, PinCursor="Cursor Movable", TimePerDiv="500 ms / Div", TimeStampFormat="Time", DataGraphDrawAsPoints=0, DataGraphLegendShown=1, DataGraphUniformSampleSpacing=0, DataGraphLegendPosition="0;0", DataGraphShowNamesAtCursor=0, PowerGraphDrawAsPoints=0, PowerGraphLegendShown=0, PowerGraphAvgFilterTime=Off, PowerGraphAvgFilterLen=Off, PowerGraphUniformSampleSpacing=0, PowerGraphLegendPosition="366;-69", CodeGraphLegendShown=0, CodeGraphLegendPosition="382;0"
 OpenWindow="Console", DockArea=BOTTOM, x=0, y=0, w=1197, h=854, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0

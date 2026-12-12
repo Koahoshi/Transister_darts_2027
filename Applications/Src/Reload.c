@@ -2,7 +2,7 @@
 #include "Servo.h"
 #include "Draw.h"
 
-#define RELOAD_SERVO1_IDLE_ANGLE  138    
+#define RELOAD_SERVO1_IDLE_ANGLE  139    
 #define RELOAD_SERVO2_IDLE_ANGLE  130
 #define RELOAD_SERVO3_IDLE_ANGLE  128   
 #define SERVO_RELOAD_ANGLE        55   // 换弹舵机放下角度
@@ -56,7 +56,7 @@ uint8_t  Left_num    = 3;
 
 
 
-volatile uint8_t reload_debug = 1;   // 1 = 仅调试 6220: 只跑 G6220_Debug, 不跑换弹/拉弓
+volatile uint8_t reload_debug = 0;   // 1 = 仅调试 6220: 只跑 G6220_Debug, 不跑换弹/拉弓
 
 
 
