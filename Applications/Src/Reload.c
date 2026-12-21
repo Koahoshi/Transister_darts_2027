@@ -5,7 +5,7 @@
 #define RELOAD_SERVO1_IDLE_ANGLE  139    
 #define RELOAD_SERVO2_IDLE_ANGLE  130
 #define RELOAD_SERVO3_IDLE_ANGLE  128   
-#define SERVO_RELOAD_ANGLE        55   // 换弹舵机放下角度
+#define SERVO_RELOAD_ANGLE        50   // 换弹舵机放下角度
 #define SERVO_RELOAD_DONE_ANGLE   90    // 换弹舵机伸出角度
 #define RELOAD_G6220_MOVE_MS     3000  // 6220旋转和舵机收回时刻
 #define RELOAD_SERVO_OUT_MS     2500  // 舵机伸出时刻
@@ -74,7 +74,7 @@ void Gimbal_Init(void)
 {
     G6220_Enable();
   
-    reload_target_pos = 0.0f;
+    reload_target_pos  = 0.0f;
     G6220_Set_Rate();
     ServoSetAngle(&htim1, TIM_CHANNEL_1, RELOAD_SERVO1_IDLE_ANGLE);
     ServoSetAngle(&htim1, TIM_CHANNEL_2, RELOAD_SERVO2_IDLE_ANGLE);

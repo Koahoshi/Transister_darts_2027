@@ -5,7 +5,8 @@ GraphedExpression="G6220s_Row.outPosition", DisplayFormat=DISPLAY_FORMAT_DEC, Co
 GraphedExpression="G6220s_Row.outTorque", Color=#769dda
 GraphedExpression="G6220s_Row.targetSpeed", Color=#000000
 GraphedExpression="G6220s_Row.realSpeed", Color=#b3c38e
-GraphedExpression="G6220s_Row.torque", Color=#ab7b05, Show=0
+GraphedExpression="G6220s_Row.torque", Color=#ab7b05
+OpenDocument="main.c", FilePath="C:/Users/18911/Desktop/transister/darts/2027_darts_2/2027_darts_2/Core/Src/main.c", Line=64
 OpenDocument="stm32f4xx_hal_tim.c", FilePath="C:/Users/18911/Desktop/transister/darts/2027_darts_2/2027_darts_2/Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_tim.c", Line=3982
 OpenDocument="port.c", FilePath="C:/Users/18911/Desktop/transister/darts/2027_darts_2/2027_darts_2/Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM4F/port.c", Line=410
 OpenDocument="pid.c", FilePath="C:/Users/18911/Desktop/transister/darts/2027_darts_2/2027_darts_2/Algorithms/Src/pid.c", Line=270
@@ -14,13 +15,13 @@ OpenDocument="startup_stm32f407xx.s", FilePath="C:/Users/18911/Desktop/transiste
 OpenDocument="tasks.c", FilePath="C:/Users/18911/Desktop/transister/darts/2027_darts_2/2027_darts_2/Middlewares/Third_Party/FreeRTOS/Source/tasks.c", Line=3642
 OpenDocument="darts", FilePath="C:/Users/18911/Desktop/transister/darts/2027_darts_2/2027_darts_2/darts", Line=0
 OpenDocument="queue.c", FilePath="C:/Users/18911/Desktop/transister/darts/2027_darts_2/2027_darts_2/Middlewares/Third_Party/FreeRTOS/Source/queue.c", Line=1357
-OpenDocument="main.c", FilePath="C:/Users/18911/Desktop/transister/darts/2027_darts_2/2027_darts_2/Core/Src/main.c", Line=65
+OpenDocument="BSP_Can.c", FilePath="C:/Users/18911/Desktop/transister/darts/2027_darts_2/2027_darts_2/BSP/Src/BSP_Can.c", Line=98
 OpenToolbar="Debug", Floating=0, x=0, y=0
-OpenWindow="Watched Data 1", DockArea=LEFT, x=0, y=1, w=949, h=360, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
-OpenWindow="Functions", DockArea=LEFT, x=0, y=0, w=949, h=278, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
-OpenWindow="Data Sampling", DockArea=BOTTOM, x=1, y=0, w=291, h=854, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0, VisibleTab=0, UniformSampleSpacing=0
-OpenWindow="Timeline", DockArea=BOTTOM, x=2, y=0, w=1070, h=854, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=1, DataPaneShown=1, PowerPaneShown=0, CodePaneShown=0, PinCursor="Cursor Movable", TimePerDiv="500 ms / Div", TimeStampFormat="Time", DataGraphDrawAsPoints=0, DataGraphLegendShown=1, DataGraphUniformSampleSpacing=0, DataGraphLegendPosition="0;0", DataGraphShowNamesAtCursor=0, PowerGraphDrawAsPoints=0, PowerGraphLegendShown=0, PowerGraphAvgFilterTime=Off, PowerGraphAvgFilterLen=Off, PowerGraphUniformSampleSpacing=0, PowerGraphLegendPosition="366;-69", CodeGraphLegendShown=0, CodeGraphLegendPosition="382;0"
-OpenWindow="Console", DockArea=BOTTOM, x=0, y=0, w=1197, h=854, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
+OpenWindow="Watched Data 1", DockArea=LEFT, x=0, y=1, w=949, h=299, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
+OpenWindow="Functions", DockArea=LEFT, x=0, y=0, w=949, h=373, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
+OpenWindow="Data Sampling", DockArea=BOTTOM, x=1, y=0, w=485, h=820, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0, VisibleTab=0, UniformSampleSpacing=0
+OpenWindow="Timeline", DockArea=BOTTOM, x=2, y=0, w=986, h=820, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=1, DataPaneShown=1, PowerPaneShown=0, CodePaneShown=0, PinCursor="Cursor Movable", TimePerDiv="500 ms / Div", TimeStampFormat="Time", DataGraphDrawAsPoints=0, DataGraphLegendShown=1, DataGraphUniformSampleSpacing=0, DataGraphLegendPosition="0;0", DataGraphShowNamesAtCursor=0, PowerGraphDrawAsPoints=0, PowerGraphLegendShown=0, PowerGraphAvgFilterTime=Off, PowerGraphAvgFilterLen=Off, PowerGraphUniformSampleSpacing=0, PowerGraphLegendPosition="366;-71", CodeGraphLegendShown=0, CodeGraphLegendPosition="382;0"
+OpenWindow="Console", DockArea=BOTTOM, x=0, y=0, w=1087, h=820, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
 SmartViewPlugin="", Page="", Toolbar="Hidden", Window="SmartView 1"
 TableHeader="Functions", SortCol="Name", SortOrder="DESCENDING", VisibleCols=["Name";"Address";"Size";"#Insts";"Source"], ColWidths=[1634;104;100;100;286]
 TableHeader="Data Sampling Table", SortCol="None", SortOrder="ASCENDING", VisibleCols=["Index";"Time";" G6220s_Row.realAngle";" G6220s_Row.outPosition";" G6220s_Row.outTorque";" G6220s_Row.targetSpeed";" G6220s_Row.realSpeed";" G6220s_Row.torque"], ColWidths=[100;100;100;100;100;100;100;100]

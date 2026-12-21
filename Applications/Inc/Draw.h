@@ -5,7 +5,7 @@
 #include "M3508_Motor.h"
 
 /* 拉弓目标角 (相对标零零点, 编码器计数) */
-#define DRAW_ANGLE       1455000   /* 到底 (满弓) 目标角 */
+#define DRAW_ANGLE       1453000   /* 到底 (满弓) 目标角 */
 #define DRAW_IDLE_ANGLE  80000     /* 待机位目标角 */
 
 /* 方向约定: +1 = totalAngle 增大方向。
